@@ -105,11 +105,8 @@ export default function CandidateExplorer({
   const declinedCount = useMemo(() => live.filter((c) => c.stage === "REJECTED").length, [live]);
   const archivedCount = useMemo(() => live.filter((c) => c.stage === "ARCHIVED").length, [live]);
   const activeCount = live.length - declinedCount - archivedCount;
-  // The review list: everyone marked "Interview conducted", plus anyone declined after an interview
-  // (so the record shows who was seen). Shortlisting doesn't remove anyone from here.
-  const wasInterviewed = (c: CandidateRow) =>
-    c.stage === "INTERVIEW" ||
-    (c.stage === "REJECTED" && c.interviews.some((i) => new Date(i.scheduledAt).getTime() <= Date.now()));
+  // The review list: everyone whose stage is "Interview conducted". Shortlisting doesn't remove anyone from here.
+  const wasInterviewed = (c: CandidateRow) => c.stage === "INTERVIEW";
   const interviewedCount = useMemo(() => live.filter(wasInterviewed).length, [live]);
   const shortlistCount = useMemo(() => live.filter((c) => c.shortlisted && tabOf(c.stage) === "active").length, [live]);
 
