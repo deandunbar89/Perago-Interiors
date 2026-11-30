@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { badRequest, isResponse, requireAgent } from "@/lib/agent-auth";
 import {
+  CANDIDATE_STAGES,
   INTERVIEW_CHECKLIST,
   INTERVIEW_RECOMMENDATIONS,
   INTERVIEW_ROUNDS,
@@ -71,7 +72,7 @@ const CHECK_KEYS: string[] = INTERVIEW_CHECKLIST.map((c) => c.key);
  *   scores?: { EXPERIENCE|SKILLS|COMMUNICATION|CULTURE|POTENTIAL|ROLE_1..ROLE_5: 1-5 },
  *   checklist?: [ON_TIME, PRESENTABLE, ...], recommendation?: STRONG_YES|YES|MAYBE|NO,
  *   notes?, interviewer?,
- *   candidate?: { noticePeriod?, expectedSalary?, rating? (1-5), shortlisted? } }
+ *   candidate?: { noticePeriod?, expectedSalary?, rating? (1-5), shortlisted?, stage?, rejectionReason? } }
  * Scores sent replace the interview's scores; checklist sent replaces the checklist.
  */
 export async function PATCH(req: Request) {
@@ -120,6 +121,10 @@ export async function PATCH(req: Request) {
   if (typeof cand.expectedSalary === "string") candData.expectedSalary = cand.expectedSalary.trim() || null;
   if (cand.rating === null || (Number.isInteger(cand.rating) && (cand.rating as number) >= 1 && (cand.rating as number) <= 5)) {
     if (cand.rating !== undefined) candData.rating = cand.rating;
+  }
+  if (typeof cand.stage === "string" && CANDIDATE_STAGES.includes(cand.stage as never)) {
+    candData.stage = cand.stage;
+    if (cand.stage === "REJECTED" && typeof cand.rejectionReason === "string") candData.rejectionReason = cand.rejectionReason.trim() || null;
   }
   if (typeof cand.shortlisted === "boolean") {
     candData.shortlisted = cand.shortlisted;

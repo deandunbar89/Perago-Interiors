@@ -3,6 +3,7 @@ import StatCard from "@/app/(app)/dashboard/stat-card";
 import { prisma } from "@/lib/prisma";
 import VacanciesExplorer from "./vacancies-explorer";
 import BookedInterviews from "./booked-interviews";
+import InterviewReviews from "./interview-reviews";
 import { whatsappNumber } from "@/lib/whatsapp";
 import { formatDubaiDate, formatDubaiTime, toDubaiInputValue } from "@/lib/dubai-time";
 
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function RecruitmentPage() {
   const now = new Date();
 
-  const [vacancies, interviewsSoon, offersOut, archivedCount, bookedInterviews] = await Promise.all([
+  const [vacancies, interviewsSoon, offersOut, archivedCount, bookedInterviews, interviewed] = await Promise.all([
     prisma.vacancy.findMany({
       orderBy: [{ openedAt: "desc" }],
       include: { candidates: { select: { stage: true } } },
@@ -26,7 +27,38 @@ export default async function RecruitmentPage() {
       orderBy: { scheduledAt: "asc" },
       include: { candidate: { select: { id: true, name: true, phone: true, vacancyId: true, vacancy: { select: { title: true } } } } },
     }),
+    // Everyone who has had an interview (declined included, so the record shows they were seen).
+    prisma.candidate.findMany({
+      where: { stage: { not: "ARCHIVED" }, interviews: { some: { scheduledAt: { lte: now } } } },
+      include: {
+        vacancy: { select: { id: true, title: true } },
+        interviews: { orderBy: { scheduledAt: "asc" }, include: { scores: { select: { score: true } } } },
+      },
+    }),
   ]);
+
+  const reviewRows = interviewed.map((c) => {
+    const done = c.interviews.filter((i) => i.scheduledAt <= now);
+    const first = done.find((i) => i.round !== "SCREENING_CALL") ?? done[0];
+    const scored = [...done].reverse().find((i) => i.scores.length > 0);
+    const latestRec = [...done].reverse().find((i) => i.recommendation)?.recommendation ?? null;
+    const second = c.interviews.find((i) => i.round === "SECOND");
+    return {
+      candidateId: c.id,
+      name: c.name,
+      vacancyId: c.vacancy.id,
+      vacancyTitle: c.vacancy.title,
+      stage: c.stage,
+      shortlisted: c.shortlisted,
+      total: scored ? scored.scores.reduce((t, s) => t + s.score, 0) : null,
+      outOf: scored ? scored.scores.length * 5 : 50,
+      recommendation: latestRec,
+      interviewedLabel: first ? formatDubaiDate(first.scheduledAt) : "",
+      noticePeriod: c.noticePeriod,
+      expectedSalary: c.expectedSalary,
+      secondInterview: second ? `${formatDubaiDate(second.scheduledAt)}, ${formatDubaiTime(second.scheduledAt)}` : null,
+    };
+  });
   // Upcoming interviews (plus any that started in the last 2 hours), for active candidates only.
   const upcoming = bookedInterviews;
 
@@ -76,6 +108,8 @@ export default async function RecruitmentPage() {
           };
         })}
       />
+
+      <InterviewReviews rows={reviewRows} vacancies={vacancies.map((v) => ({ id: v.id, title: v.title }))} />
 
       <VacanciesExplorer vacancies={rows} />
     </div>
