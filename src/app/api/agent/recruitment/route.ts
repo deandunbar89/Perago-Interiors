@@ -24,7 +24,18 @@ export async function GET(req: Request) {
       title: true,
       department: true,
       status: true,
-      candidates: { select: { id: true, name: true, email: true, phone: true, stage: true } },
+      candidates: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          stage: true,
+          shortlisted: true,
+          photoStoredName: true,
+          documents: { select: { id: true, type: true, originalName: true, mimeType: true } },
+        },
+      },
     },
   });
   return NextResponse.json({ vacancies });
