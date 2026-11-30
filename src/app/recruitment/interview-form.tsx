@@ -7,7 +7,9 @@ import {
   INTERVIEW_RECOMMENDATION_LABELS,
   INTERVIEW_ROUNDS,
   INTERVIEW_ROUND_LABELS,
+  INTERVIEW_CHECKLIST,
   SCORE_CRITERIA,
+  roleScoreCriteria,
 } from "@/lib/constants";
 import { toDubaiInputValue } from "@/lib/dubai-time";
 import { FIELD, LABEL, PRIMARY_BUTTON } from "./parts";
@@ -17,10 +19,12 @@ import type { FullInterview } from "./types";
 /** Book or edit an interview round: when, who, notes, a 1–5 scorecard and an overall recommendation. */
 export default function InterviewForm({
   candidateId,
+  vacancyTitle,
   interview,
   onDone,
 }: {
   candidateId: string;
+  vacancyTitle: string;
   interview?: FullInterview;
   onDone: () => void;
 }) {
@@ -69,9 +73,35 @@ export default function InterviewForm({
       </div>
 
       <div className="rounded-lg border border-slate-200 p-3">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Scorecard (1 – 5)</p>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Checklist</p>
+        <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">
+          {INTERVIEW_CHECKLIST.map((c) => (
+            <label key={c.key} className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                name={`check_${c.key}`}
+                defaultChecked={interview?.checklist?.includes(c.key) ?? false}
+                className="h-4 w-4 accent-charcoal"
+              />
+              {c.label}
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-slate-200 p-3">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">General (1 – 5)</p>
         <div className="space-y-2">
           {SCORE_CRITERIA.map((c) => (
+            <ScoreInput key={c.key} name={`score_${c.key}`} label={c.label} defaultValue={scoreFor(c.key)} />
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-slate-200 p-3">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Role-specific (1 – 5) · {vacancyTitle}</p>
+        <div className="space-y-2">
+          {roleScoreCriteria(vacancyTitle).map((c) => (
             <ScoreInput key={c.key} name={`score_${c.key}`} label={c.label} defaultValue={scoreFor(c.key)} />
           ))}
         </div>

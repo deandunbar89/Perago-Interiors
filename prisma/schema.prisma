@@ -997,6 +997,8 @@ model Interview {
   interviewer    String?
   notes          String?
   recommendation InterviewRecommendation?
+  /// Ticked items from the grading card checklist (keys from INTERVIEW_CHECKLIST in constants).
+  checklist      String[]                 @default([])
   /// Id of the matching event in the Outlook calendar (see lib/outlook-calendar.ts).
   outlookEventId String?
   createdAt      DateTime                 @default(now())

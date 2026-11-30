@@ -1,0 +1,1 @@
+ALTER TABLE "Interview" ADD COLUMN "checklist" TEXT[] DEFAULT ARRAY[]::TEXT[];

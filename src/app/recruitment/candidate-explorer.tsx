@@ -12,7 +12,7 @@ import { deleteCandidate, setCandidateRating, setCandidateShortlisted, setCandid
 import { CANDIDATE_STAGES, CANDIDATE_STAGE_LABELS, type CandidateStage } from "@/lib/constants";
 import { candidateScore } from "@/lib/recruitment-score";
 import CandidateForm from "./candidate-form";
-import { OfferStatusBadge, ScoreChip, StageBadge } from "./parts";
+import { OfferStatusBadge, RecommendationBadge, ScoreChip, StageBadge } from "./parts";
 import type { CandidateRow } from "./types";
 
 type SortKey = "newest" | "score" | "rating" | "name";
@@ -360,7 +360,7 @@ function ListView({
             <th className="px-4 py-2.5">{declined ? "Reason" : "Stage"}</th>
             <th className="px-4 py-2.5">Rating</th>
             <th className="px-4 py-2.5">Latest update</th>
-            <th className="px-4 py-2.5">Score</th>
+            <th className="px-4 py-2.5">Review</th>
             <th className="px-4 py-2.5">Applied</th>
             <th className="px-4 py-2.5">CV</th>
             {declined && <th className="px-4 py-2.5" />}
@@ -445,7 +445,12 @@ function ListView({
                   )}
                 </td>
                 <td className="px-4 py-2.5">
-                  <ScoreChip score={candidateScore(c.interviews)} />
+                  <div className="flex flex-col items-start gap-1">
+                    <ScoreChip score={candidateScore(c.interviews)} />
+                    {c.interviews.find((i) => i.recommendation)?.recommendation && (
+                      <RecommendationBadge value={c.interviews.find((i) => i.recommendation)!.recommendation!} />
+                    )}
+                  </div>
                 </td>
                 <td className="whitespace-nowrap px-4 py-2.5 text-slate-500">{format(c.appliedAt, "d MMM yyyy")}</td>
                 <td className="px-4 py-2.5">

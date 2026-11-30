@@ -561,6 +561,62 @@ export const SCORE_CRITERIA = [
 ] as const;
 export type ScoreCriterion = (typeof SCORE_CRITERIA)[number]["key"];
 
+/** Role-specific scorecard: five more 1–5 criteria picked by the vacancy title (keys ROLE_1…ROLE_5). */
+const ROLE_SCORE_SETS: { match: string; labels: string[] }[] = [
+  {
+    match: "project engineer",
+    labels: [
+      "Fit-out site management",
+      "MEP & trade coordination",
+      "Programme, planning & reporting",
+      "Subcontractor & supplier management",
+      "HSE, quality & snagging; authority approvals",
+    ],
+  },
+  {
+    match: "quantity surveyor",
+    labels: [
+      "Quantity take-off (PlanSwift / CAD / PDF)",
+      "BOQ preparation & pricing",
+      "Procurement: RFQs and quote comparison",
+      "Variations, valuations & payment applications",
+      "Cost control & reporting; fit-out knowledge",
+    ],
+  },
+  {
+    match: "document controller",
+    labels: [
+      "Document control systems",
+      "Filing, revisions & transmittals",
+      "MS Office / Excel",
+      "Admin, diary & correspondence support",
+      "Accuracy & attention to detail",
+    ],
+  },
+];
+
+export const ROLE_SCORE_KEYS = ["ROLE_1", "ROLE_2", "ROLE_3", "ROLE_4", "ROLE_5"] as const;
+
+export function roleScoreCriteria(vacancyTitle: string): { key: string; label: string }[] {
+  const t = vacancyTitle.toLowerCase();
+  const set = ROLE_SCORE_SETS.find((s) => t.includes(s.match));
+  return ROLE_SCORE_KEYS.map((key, i) => ({ key, label: set ? set.labels[i] : `Role skill ${i + 1}` }));
+}
+
+/** The grading card's tick-box checklist. */
+export const INTERVIEW_CHECKLIST = [
+  { key: "ON_TIME", label: "Arrived on time" },
+  { key: "PRESENTABLE", label: "Presentable / professional" },
+  { key: "CV_MATCHES", label: "CV matches discussion" },
+  { key: "DRIVING_LICENCE", label: "UAE driving licence" },
+  { key: "VISA_OK", label: "Visa / right to work confirmed" },
+  { key: "NOTICE_CONFIRMED", label: "Notice period confirmed" },
+  { key: "SALARY_CONFIRMED", label: "Salary expectation confirmed" },
+  { key: "REFERENCES", label: "References available" },
+  { key: "DUBAI_FITOUT", label: "Fit-out experience in Dubai" },
+  { key: "PORTFOLIO", label: "Portfolio / samples shown" },
+] as const;
+
 export const OFFER_STATUSES = ["DRAFT", "SENT", "ACCEPTED", "DECLINED"] as const;
 export type OfferStatus = (typeof OFFER_STATUSES)[number];
 

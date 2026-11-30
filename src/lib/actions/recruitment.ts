@@ -22,6 +22,8 @@ import {
   RECRUITMENT_DOC_TYPES,
   RECRUITMENT_DRIVE_FOLDERS,
   SCORE_CRITERIA,
+  ROLE_SCORE_KEYS,
+  INTERVIEW_CHECKLIST,
   VACANCY_STATUSES,
   type CandidateStage,
   type RecruitmentDocType,
@@ -357,9 +359,10 @@ export async function saveInterview(
     interviewer: text(formData, "interviewer"),
     notes: text(formData, "notes"),
     recommendation: pick(formData.get("recommendation"), [...INTERVIEW_RECOMMENDATIONS, ""] as const, "") || null,
+    checklist: INTERVIEW_CHECKLIST.filter((c) => formData.get(`check_${c.key}`) === "on").map((c) => c.key),
   };
 
-  const scores = SCORE_CRITERIA.flatMap(({ key }) => {
+  const scores = [...SCORE_CRITERIA.map((c) => c.key), ...ROLE_SCORE_KEYS].flatMap((key) => {
     const n = parseInt(String(formData.get(`score_${key}`) ?? ""), 10);
     return n >= 1 && n <= 5 ? [{ criterion: key, score: n }] : [];
   });

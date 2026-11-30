@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { CalendarPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import Modal from "@/components/modal";
 import { deleteInterview } from "@/lib/actions/recruitment";
-import { INTERVIEW_ROUND_LABELS, SCORE_CRITERIA } from "@/lib/constants";
+import { INTERVIEW_CHECKLIST, INTERVIEW_ROUND_LABELS, SCORE_CRITERIA, roleScoreCriteria } from "@/lib/constants";
 import { formatDubai } from "@/lib/dubai-time";
 import { interviewAverage } from "@/lib/recruitment-score";
 import InterviewForm from "../../interview-form";
@@ -13,9 +13,11 @@ import type { FullInterview } from "../../types";
 
 export default function InterviewsSection({
   candidateId,
+  vacancyTitle,
   interviews,
 }: {
   candidateId: string;
+  vacancyTitle: string;
   interviews: FullInterview[];
 }) {
   const [modal, setModal] = useState<{ interview?: FullInterview } | null>(null);
@@ -59,6 +61,11 @@ export default function InterviewsSection({
                 </div>
                 <div className="flex items-center gap-2">
                   {iv.recommendation && <RecommendationBadge value={iv.recommendation} />}
+                  {iv.scores.length > 0 && (
+                    <span className="whitespace-nowrap text-xs font-semibold text-slate-700">
+                      {iv.scores.reduce((t, s) => t + s.score, 0)} / {iv.scores.length * 5}
+                    </span>
+                  )}
                   <ScoreChip score={interviewAverage(iv.scores)} />
                   <a
                     href={`/api/recruitment-ics/${iv.id}`}
@@ -77,27 +84,46 @@ export default function InterviewsSection({
                 </div>
               </div>
 
-              {iv.scores.length > 0 && (
-                <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2">
-                  {SCORE_CRITERIA.map((c) => {
-                    const score = iv.scores.find((s) => s.criterion === c.key)?.score;
-                    if (!score) return null;
-                    return (
-                      <div key={c.key} className="flex items-center justify-between gap-3 text-xs">
-                        <span className="text-slate-600">{c.label}</span>
-                        <span className="flex items-center gap-1.5">
-                          <span className="flex gap-0.5">
-                            {[1, 2, 3, 4, 5].map((n) => (
-                              <span key={n} className={`h-1.5 w-4 rounded-full ${n <= score ? "bg-charcoal" : "bg-slate-200"}`} />
-                            ))}
-                          </span>
-                          <span className="w-3 text-right font-medium text-slate-700">{score}</span>
-                        </span>
-                      </div>
-                    );
-                  })}
+              {iv.checklist?.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {INTERVIEW_CHECKLIST.filter((c) => iv.checklist.includes(c.key)).map((c) => (
+                    <span key={c.key} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                      ✓ {c.label}
+                    </span>
+                  ))}
                 </div>
               )}
+
+              {iv.scores.length > 0 &&
+                [
+                  { title: "General", criteria: SCORE_CRITERIA as readonly { key: string; label: string }[] },
+                  { title: "Role-specific", criteria: roleScoreCriteria(vacancyTitle) },
+                ].map((group) =>
+                  group.criteria.some((c) => iv.scores.some((s) => s.criterion === c.key)) ? (
+                    <div key={group.title} className="mt-3">
+                      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{group.title}</p>
+                      <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2">
+                        {group.criteria.map((c) => {
+                          const score = iv.scores.find((s) => s.criterion === c.key)?.score;
+                          if (!score) return null;
+                          return (
+                            <div key={c.key} className="flex items-center justify-between gap-3 text-xs">
+                              <span className="text-slate-600">{c.label}</span>
+                              <span className="flex items-center gap-1.5">
+                                <span className="flex gap-0.5">
+                                  {[1, 2, 3, 4, 5].map((n) => (
+                                    <span key={n} className={`h-1.5 w-4 rounded-full ${n <= score ? "bg-charcoal" : "bg-slate-200"}`} />
+                                  ))}
+                                </span>
+                                <span className="w-3 text-right font-medium text-slate-700">{score}</span>
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null
+                )}
 
               {iv.notes && (
                 <p className="mt-3 whitespace-pre-wrap border-t border-slate-100 pt-3 text-sm text-slate-700">{iv.notes}</p>
@@ -113,7 +139,7 @@ export default function InterviewsSection({
         title={modal?.interview ? "Edit interview" : "Add interview"}
         size="lg"
       >
-        {modal && <InterviewForm candidateId={candidateId} interview={modal.interview} onDone={() => setModal(null)} />}
+        {modal && <InterviewForm candidateId={candidateId} vacancyTitle={vacancyTitle} interview={modal.interview} onDone={() => setModal(null)} />}
       </Modal>
     </section>
   );

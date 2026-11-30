@@ -140,7 +140,7 @@ export default async function CandidatePage({
 
         <div className="space-y-8 lg:col-span-2">
           <NotesSection candidateId={candidate.id} notes={candidate.noteLog} />
-          <InterviewsSection candidateId={candidate.id} interviews={candidate.interviews} />
+          <InterviewsSection candidateId={candidate.id} vacancyTitle={candidate.vacancy.title} interviews={candidate.interviews} />
           <OfferSection candidateId={candidate.id} offer={candidate.offer} letters={docsOfType("OFFER_LETTER")} />
           <section>
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Tasks</h2>
