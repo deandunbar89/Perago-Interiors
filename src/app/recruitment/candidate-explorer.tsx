@@ -65,7 +65,7 @@ export default function CandidateExplorer({
   const [search, setSearch] = useState("");
   const [vacancyFilter, setVacancyFilter] = useState("");
   const [stageFilter, setStageFilter] = useState<string[]>([]);
-  const [sort, setSort] = useState<SortKey>("newest");
+  const [sort, setSort] = useState<SortKey>(initialTab === "interviewed" || initialTab === "shortlist" ? "score" : "newest");
   const [modalOpen, setModalOpen] = useState(false);
   const [tab, setTab] = useState<Tab>(initialTab);
   const [stageOverrides, setStageOverrides] = useState<Record<string, CandidateStage>>({});
@@ -105,8 +105,11 @@ export default function CandidateExplorer({
   const declinedCount = useMemo(() => live.filter((c) => c.stage === "REJECTED").length, [live]);
   const archivedCount = useMemo(() => live.filter((c) => c.stage === "ARCHIVED").length, [live]);
   const activeCount = live.length - declinedCount - archivedCount;
-  // Everyone who has had an interview, declined included, so the record shows who was seen.
-  const wasInterviewed = (c: CandidateRow) => c.stage !== "ARCHIVED" && c.interviews.some((i) => new Date(i.scheduledAt).getTime() <= Date.now());
+  // The review list: everyone marked "Interview conducted", plus anyone declined after an interview
+  // (so the record shows who was seen). Shortlisting doesn't remove anyone from here.
+  const wasInterviewed = (c: CandidateRow) =>
+    c.stage === "INTERVIEW" ||
+    (c.stage === "REJECTED" && c.interviews.some((i) => new Date(i.scheduledAt).getTime() <= Date.now()));
   const interviewedCount = useMemo(() => live.filter(wasInterviewed).length, [live]);
   const shortlistCount = useMemo(() => live.filter((c) => c.shortlisted && tabOf(c.stage) === "active").length, [live]);
 
@@ -187,7 +190,7 @@ export default function CandidateExplorer({
         {(
           [
             ["active", "Active", activeCount],
-            ["interviewed", "Interviews conducted", interviewedCount],
+            ["interviewed", "Interview review", interviewedCount],
             ["shortlist", "Shortlist", shortlistCount],
             ["declined", "Declined", declinedCount],
             ["archived", "Archive", archivedCount],
@@ -195,7 +198,11 @@ export default function CandidateExplorer({
         ).map(([key, label, count]) => (
           <button
             key={key}
-            onClick={() => setTab(key)}
+            onClick={() => {
+              setTab(key);
+              // Reviews are easiest to read best-first.
+              if (key === "interviewed" || key === "shortlist") setSort("score");
+            }}
             className={`rounded-md px-3 py-1 font-medium transition ${
               tab === key ? "bg-charcoal text-white" : "text-slate-500 hover:text-slate-900"
             }`}
@@ -301,7 +308,7 @@ export default function CandidateExplorer({
                 tab === "shortlist"
                   ? "Nobody on the shortlist yet. Click the bookmark next to a name to add them."
                   : tab === "interviewed"
-                    ? "No interviews conducted yet."
+                    ? "Nobody is at \"Interview conducted\" yet."
                     : undefined
               }
             />
