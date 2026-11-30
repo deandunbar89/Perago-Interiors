@@ -123,7 +123,10 @@ export default function CandidateExplorer({
         if (stageOverrides[c.id]) row = { ...row, stage: stageOverrides[c.id] };
         if (c.id in ratingOverrides) row = { ...row, rating: ratingOverrides[c.id] };
         if (c.id in shortlistOverrides) row = { ...row, shortlisted: shortlistOverrides[c.id] };
-        if (row.offer && c.id in offerStatusOverrides) row = { ...row, offer: { ...row.offer, status: offerStatusOverrides[c.id] } };
+        if (c.id in offerStatusOverrides) {
+          const base = row.offer ?? { salary: null, startDate: null, sentAt: null, respondedAt: null };
+          row = { ...row, offer: { ...base, status: offerStatusOverrides[c.id] } };
+        }
         const vId = vacancyOverrides[c.id];
         const v = vId ? vacancies.find((x) => x.id === vId) : undefined;
         if (v) row = { ...row, vacancyId: v.id, vacancy: v };
@@ -141,10 +144,11 @@ export default function CandidateExplorer({
   const wasInterviewed = (c: CandidateRow) => c.stage === "INTERVIEW";
   const interviewedCount = useMemo(() => live.filter(wasInterviewed).length, [live]);
   const shortlistCount = useMemo(() => live.filter((c) => c.shortlisted && tabOf(c.stage) === "active").length, [live]);
-  // The offers list tracks every candidate who has an offer on file, whatever stage they're at —
-  // an accepted offer moves them to Hired and a declined one may take them out of the pipeline,
-  // but the letter still needs to be on record.
-  const offerCount = useMemo(() => live.filter((c) => c.offer).length, [live]);
+  // The offers list holds anyone at the Offer stage, plus anyone with an offer on file whatever
+  // stage they reached — an accepted offer moves them to Hired and a declined one may take them
+  // out of the pipeline, but the letter still needs to be on record.
+  const onOffers = (c: CandidateRow) => Boolean(c.offer) || c.stage === "OFFER";
+  const offerCount = useMemo(() => live.filter(onOffers).length, [live]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -153,7 +157,7 @@ export default function CandidateExplorer({
       if (tab === "interviewed") {
         if (!wasInterviewed(c)) return false;
       } else if (tab === "offer") {
-        if (!c.offer) return false;
+        if (!onOffers(c)) return false;
       } else if (tab === "shortlist" ? !(c.shortlisted && tabOf(c.stage) === "active") : tabOf(c.stage) !== tab) return false;
       if (vacancyFilter && c.vacancyId !== vacancyFilter) return false;
       if (stageFilter.length && !stageFilter.includes(c.stage)) return false;
@@ -405,7 +409,7 @@ export default function CandidateExplorer({
       </Modal>
 
       <Modal open={addOfferOpen} onClose={() => setAddOfferOpen(false)} title="Add to offers">
-        <AddToOffersPicker candidates={live.filter((c) => !c.offer)} showVacancy={!fixedVacancyId} onPick={addToOffers} />
+        <AddToOffersPicker candidates={live.filter((c) => !onOffers(c))} showVacancy={!fixedVacancyId} onPick={addToOffers} />
       </Modal>
     </div>
   );
@@ -446,7 +450,7 @@ function AddToOffersPicker({
 
       {matches.length === 0 ? (
         <p className="py-6 text-center text-sm text-slate-400">
-          {candidates.length === 0 ? "Everyone already has an offer." : "Nobody matches that search."}
+          {candidates.length === 0 ? "Everyone is on the offers list already." : "Nobody matches that search."}
         </p>
       ) : (
         <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
@@ -537,10 +541,17 @@ function OfferView({
                 <td className="px-4 py-2.5">
                   <div className="flex items-center gap-2">
                     <select
-                      value={c.offer?.status ?? "DRAFT"}
+                      value={c.offer?.status ?? ""}
                       onChange={(e) => onStatus(c, e.target.value as OfferStatus)}
                       className="rounded-md border border-slate-300 px-2 py-1 text-xs outline-none focus:border-gold focus:ring-1 focus:ring-gold"
                     >
+                      {/* Someone moved to the Offer stage by hand has no offer recorded yet;
+                          picking a status here is what creates it. */}
+                      {!c.offer && (
+                        <option value="" disabled>
+                          Not started
+                        </option>
+                      )}
                       {OFFER_STATUSES.map((s) => (
                         <option key={s} value={s}>
                           {OFFER_STATUS_LABELS[s]}

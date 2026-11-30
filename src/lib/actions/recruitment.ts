@@ -480,7 +480,8 @@ export async function createDraftOffer(candidateId: string): Promise<{ success?:
   return { success: true };
 }
 
-/** Status change straight from the offers list — salary, start date and notes are left alone. */
+/** Status change straight from the offers list — salary, start date and notes are left alone.
+ * Someone moved to the Offer stage by hand has no offer recorded yet, so this creates one. */
 export async function setOfferStatus(
   candidateId: string,
   status: OfferStatus
@@ -488,16 +489,22 @@ export async function setOfferStatus(
   const userId = await requireRecruitment();
   if (!OFFER_STATUSES.includes(status)) return { error: "Unknown offer status" };
 
-  const existing = await prisma.offer.findUnique({ where: { candidateId } });
-  if (!existing) return { error: "No offer to update" };
+  const candidate = await prisma.candidate.findUnique({
+    where: { id: candidateId },
+    select: { name: true, stage: true, vacancy: { select: { title: true } } },
+  });
+  if (!candidate) return { error: "Candidate not found" };
 
-  const offer = await prisma.offer.update({
+  const existing = await prisma.offer.findUnique({ where: { candidateId } });
+  const dates = offerDates(status, existing);
+
+  await prisma.offer.upsert({
     where: { candidateId },
-    data: { status, ...offerDates(status, existing) },
-    include: { candidate: { select: { name: true, stage: true, vacancy: { select: { title: true } } } } },
+    create: { candidateId, status, ...dates },
+    update: { status, ...dates },
   });
 
-  await afterOfferChange(candidateId, status, existing.status, offer.candidate, userId);
+  await afterOfferChange(candidateId, status, existing?.status, candidate, userId);
   return { success: true };
 }
 
