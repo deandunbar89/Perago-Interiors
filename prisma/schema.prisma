@@ -941,6 +941,9 @@ model Candidate {
   /// On Dean's shortlist. Shortlisted candidates stay in the Active list too.
   shortlisted     Boolean        @default(false)
   shortlistedAt   DateTime?
+  /// Profile photo (usually cropped from the CV), stored in uploads/recruitment-photos.
+  photoStoredName String?
+  photoMime       String?
   notes           String?
   rejectionReason String?
   appliedAt       DateTime       @default(now())

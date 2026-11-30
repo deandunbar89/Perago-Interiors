@@ -12,6 +12,7 @@ import { deleteCandidate, setCandidateRating, setCandidateShortlisted, setCandid
 import { CANDIDATE_STAGES, CANDIDATE_STAGE_LABELS, type CandidateStage } from "@/lib/constants";
 import { candidateScore } from "@/lib/recruitment-score";
 import CandidateForm from "./candidate-form";
+import CandidateAvatar, { candidatePhotoUrl } from "./candidate-avatar";
 import { OfferStatusBadge, RecommendationBadge, ScoreChip, StageBadge } from "./parts";
 import type { CandidateRow } from "./types";
 
@@ -390,6 +391,7 @@ function ListView({
                 <td className="px-4 py-2.5">
                   <div className="flex items-start gap-2">
                     {onShortlist && <ShortlistButton on={c.shortlisted} onClick={() => onShortlist(c)} />}
+                    <CandidateAvatar name={c.name} photoUrl={candidatePhotoUrl(c)} size={32} />
                     <div>
                       <Link href={`/recruitment/candidates/${c.id}`} className="font-medium text-slate-900 hover:underline">
                         {c.name}
@@ -556,6 +558,7 @@ function GridView({
                   }}
                 />
               )}
+              <CandidateAvatar name={c.name} photoUrl={candidatePhotoUrl(c)} size={36} />
               <p className="font-medium text-slate-900">{c.name}</p>
             </div>
             <StageBadge stage={c.stage} />
@@ -639,6 +642,7 @@ function KanbanView({
                 >
                   <div className="flex items-start gap-1.5">
                     {onShortlist && <ShortlistButton on={c.shortlisted} size={13} onClick={() => onShortlist(c)} />}
+                    <CandidateAvatar name={c.name} photoUrl={candidatePhotoUrl(c)} size={24} />
                     <Link href={`/recruitment/candidates/${c.id}`} className="block text-sm font-medium text-slate-900 hover:underline">
                       {c.name}
                     </Link>

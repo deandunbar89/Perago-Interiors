@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { removeOutlookEvent, syncInterviewToOutlook } from "@/lib/outlook-calendar";
 import { getAccess } from "@/lib/section-access";
 import { saveUploadedFile, deleteUploadedFile } from "@/lib/storage";
+import { clearCandidatePhoto, setCandidatePhoto } from "@/lib/candidate-photo";
 import { mirrorToDrive } from "@/lib/google-drive";
 import { notifyAll, notifyUser } from "@/lib/notify";
 import { parseDubaiLocal } from "@/lib/dubai-time";
@@ -273,6 +274,21 @@ export async function setCandidateRating(candidateId: string, rating: number | n
   await requireRecruitment();
   const value = rating === null ? null : Math.min(5, Math.max(1, Math.round(rating)));
   await prisma.candidate.update({ where: { id: candidateId }, data: { rating: value } });
+  refresh();
+}
+
+export async function uploadCandidatePhoto(candidateId: string, formData: FormData) {
+  await requireRecruitment();
+  const file = formData.get("photo");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose a photo" };
+  const res = await setCandidatePhoto(candidateId, file);
+  refresh();
+  return res;
+}
+
+export async function removeCandidatePhoto(candidateId: string) {
+  await requireRecruitment();
+  await clearCandidatePhoto(candidateId);
   refresh();
 }
 

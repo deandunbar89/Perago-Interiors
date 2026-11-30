@@ -3,11 +3,19 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bookmark, Pencil, Trash2 } from "lucide-react";
+import { Bookmark, Camera, Pencil, Trash2 } from "lucide-react";
 import type { Candidate, Offer } from "@prisma/client";
 import Modal from "@/components/modal";
 import StarRating from "@/components/star-rating";
-import { deleteCandidate, setCandidateRating, setCandidateShortlisted, setCandidateStage } from "@/lib/actions/recruitment";
+import {
+  deleteCandidate,
+  removeCandidatePhoto,
+  setCandidateRating,
+  setCandidateShortlisted,
+  setCandidateStage,
+  uploadCandidatePhoto,
+} from "@/lib/actions/recruitment";
+import CandidateAvatar, { candidatePhotoUrl } from "../../candidate-avatar";
 import { CANDIDATE_STAGES, CANDIDATE_STAGE_LABELS, type CandidateStage } from "@/lib/constants";
 import CandidateForm from "../../candidate-form";
 import { OfferStatusBadge, ScoreChip } from "../../parts";
@@ -57,6 +65,21 @@ export default function CandidateHeader({
     });
   }
 
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  function choosePhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const fd = new FormData();
+    fd.set("photo", file);
+    setPhotoError(null);
+    startTransition(async () => {
+      const res = await uploadCandidatePhoto(candidate.id, fd);
+      if (res?.error) setPhotoError(res.error);
+      else router.refresh();
+    });
+  }
+
   function handleDelete() {
     if (!confirm(`Delete ${candidate.name} and all their documents, interviews and offer? This can't be undone.`)) return;
     startTransition(async () => {
@@ -69,6 +92,33 @@ export default function CandidateHeader({
 
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="flex items-start gap-4">
+      <div className="group relative">
+        <CandidateAvatar name={candidate.name} photoUrl={candidatePhotoUrl(candidate)} size={88} />
+        <label
+          title={candidate.photoStoredName ? "Change photo" : "Add photo"}
+          className="absolute bottom-0 right-0 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm hover:text-slate-900"
+        >
+          <Camera size={14} />
+          <input type="file" accept="image/*" className="hidden" onChange={choosePhoto} />
+        </label>
+        {candidate.photoStoredName && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!confirm("Remove this photo?")) return;
+              startTransition(async () => {
+                await removeCandidatePhoto(candidate.id);
+                router.refresh();
+              });
+            }}
+            className="mt-1 block w-full text-center text-[11px] text-slate-400 hover:text-slate-700"
+          >
+            Remove
+          </button>
+        )}
+        {photoError && <p className="mt-1 w-28 text-[11px] text-red-600">{photoError}</p>}
+      </div>
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">{candidate.name}</h1>
         {subtitle && <p className="text-sm text-slate-600">{subtitle}</p>}
@@ -93,6 +143,7 @@ export default function CandidateHeader({
             {shortlisted ? "Shortlisted" : "Add to shortlist"}
           </button>
         </div>
+      </div>
       </div>
 
       <div className="flex items-center gap-2">
