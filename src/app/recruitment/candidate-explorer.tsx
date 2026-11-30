@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
-import { FileText, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Bookmark, FileText, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import Modal from "@/components/modal";
 import MultiSelect from "@/components/multi-select";
 import StarRating from "@/components/star-rating";
 import ViewSwitcher, { type ExplorerView } from "@/components/view-switcher";
-import { deleteCandidate, setCandidateRating, setCandidateStage, setCandidateVacancy } from "@/lib/actions/recruitment";
+import { deleteCandidate, setCandidateRating, setCandidateShortlisted, setCandidateStage, setCandidateVacancy } from "@/lib/actions/recruitment";
 import { CANDIDATE_STAGES, CANDIDATE_STAGE_LABELS, type CandidateStage } from "@/lib/constants";
 import { candidateScore } from "@/lib/recruitment-score";
 import CandidateForm from "./candidate-form";
@@ -16,7 +16,7 @@ import { OfferStatusBadge, ScoreChip, StageBadge } from "./parts";
 import type { CandidateRow } from "./types";
 
 type SortKey = "newest" | "score" | "rating" | "name";
-type Tab = "active" | "declined" | "archived";
+type Tab = "active" | "shortlist" | "declined" | "archived";
 
 /** Stages that make up the live pipeline; declined and archived candidates live in their own tabs. */
 const ACTIVE_STAGES = CANDIDATE_STAGES.filter((s) => s !== "REJECTED" && s !== "ARCHIVED");
@@ -71,6 +71,7 @@ export default function CandidateExplorer({
   const [stageOverrides, setStageOverrides] = useState<Record<string, CandidateStage>>({});
   const [ratingOverrides, setRatingOverrides] = useState<Record<string, number | null>>({});
   const [vacancyOverrides, setVacancyOverrides] = useState<Record<string, string>>({});
+  const [shortlistOverrides, setShortlistOverrides] = useState<Record<string, boolean>>({});
   const [, startTransition] = useTransition();
 
   useEffect(() => {
@@ -90,12 +91,13 @@ export default function CandidateExplorer({
         let row = c;
         if (stageOverrides[c.id]) row = { ...row, stage: stageOverrides[c.id] };
         if (c.id in ratingOverrides) row = { ...row, rating: ratingOverrides[c.id] };
+        if (c.id in shortlistOverrides) row = { ...row, shortlisted: shortlistOverrides[c.id] };
         const vId = vacancyOverrides[c.id];
         const v = vId ? vacancies.find((x) => x.id === vId) : undefined;
         if (v) row = { ...row, vacancyId: v.id, vacancy: v };
         return row;
       }),
-    [candidates, stageOverrides, ratingOverrides, vacancyOverrides, vacancies]
+    [candidates, stageOverrides, ratingOverrides, shortlistOverrides, vacancyOverrides, vacancies]
   );
 
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
@@ -103,11 +105,13 @@ export default function CandidateExplorer({
   const declinedCount = useMemo(() => live.filter((c) => c.stage === "REJECTED").length, [live]);
   const archivedCount = useMemo(() => live.filter((c) => c.stage === "ARCHIVED").length, [live]);
   const activeCount = live.length - declinedCount - archivedCount;
+  const shortlistCount = useMemo(() => live.filter((c) => c.shortlisted && tabOf(c.stage) === "active").length, [live]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = live.filter((c) => {
-      if (tabOf(c.stage) !== tab) return false;
+      // The shortlist is a view of active candidates; they stay in the Active list as well.
+      if (tab === "shortlist" ? !(c.shortlisted && tabOf(c.stage) === "active") : tabOf(c.stage) !== tab) return false;
       if (vacancyFilter && c.vacancyId !== vacancyFilter) return false;
       if (stageFilter.length && !stageFilter.includes(c.stage)) return false;
       if (!q) return true;
@@ -145,6 +149,14 @@ export default function CandidateExplorer({
     });
   }
 
+  function toggleShortlist(candidate: CandidateRow) {
+    const next = !candidate.shortlisted;
+    setShortlistOverrides((prev) => ({ ...prev, [candidate.id]: next }));
+    startTransition(() => {
+      setCandidateShortlisted(candidate.id, next);
+    });
+  }
+
   function changeVacancy(candidate: CandidateRow, vacancyId: string) {
     if (candidate.vacancyId === vacancyId) return;
     setVacancyOverrides((prev) => ({ ...prev, [candidate.id]: vacancyId }));
@@ -170,6 +182,7 @@ export default function CandidateExplorer({
         {(
           [
             ["active", "Active", activeCount],
+            ["shortlist", "Shortlist", shortlistCount],
             ["declined", "Declined", declinedCount],
             ["archived", "Archive", archivedCount],
           ] as const
@@ -211,7 +224,7 @@ export default function CandidateExplorer({
               ))}
             </select>
           )}
-          {tab === "active" && (
+          {(tab === "active" || tab === "shortlist") && (
             <MultiSelect
               options={ACTIVE_STAGES.map((st) => ({ value: st, label: CANDIDATE_STAGE_LABELS[st] }))}
               selected={stageFilter}
@@ -232,7 +245,7 @@ export default function CandidateExplorer({
             ))}
           </select>
           <span className="text-xs text-slate-400">
-            {filtered.length} of {declined ? declinedCount : archived ? archivedCount : activeCount}
+            {filtered.length} of {declined ? declinedCount : archived ? archivedCount : tab === "shortlist" ? shortlistCount : activeCount}
           </span>
         </div>
 
@@ -277,15 +290,18 @@ export default function CandidateExplorer({
               onStage={moveCandidate}
               onRating={rateCandidate}
               onVacancy={changeVacancy}
+              onShortlist={toggleShortlist}
+              emptyText={tab === "shortlist" ? "Nobody on the shortlist yet. Click the bookmark next to a name to add them." : undefined}
             />
           )}
-          {view === "grid" && <GridView candidates={filtered} showVacancy={!fixedVacancyId} />}
+          {view === "grid" && <GridView candidates={filtered} showVacancy={!fixedVacancyId} onShortlist={toggleShortlist} />}
           {view === "kanban" && (
             <KanbanView
               candidates={filtered}
               showVacancy={!fixedVacancyId}
               declinedCount={declinedCount}
               onMove={moveCandidate}
+              onShortlist={toggleShortlist}
               onShowDeclined={() => setTab("declined")}
             />
           )}
@@ -311,6 +327,7 @@ function ListView({
   onStage,
   onRating,
   onVacancy,
+  onShortlist,
 }: {
   candidates: CandidateRow[];
   showVacancy: boolean;
@@ -323,6 +340,7 @@ function ListView({
   onStage?: (candidate: CandidateRow, stage: CandidateStage) => void;
   onRating?: (candidate: CandidateRow, rating: number | null) => void;
   onVacancy?: (candidate: CandidateRow, vacancyId: string) => void;
+  onShortlist?: (candidate: CandidateRow) => void;
 }) {
   if (candidates.length === 0) {
     return (
@@ -354,10 +372,15 @@ function ListView({
             return (
               <tr key={c.id} className="transition hover:bg-slate-50">
                 <td className="px-4 py-2.5">
-                  <Link href={`/recruitment/candidates/${c.id}`} className="font-medium text-slate-900 hover:underline">
-                    {c.name}
-                  </Link>
-                  {subtitle(c) && <p className="text-xs text-slate-400">{subtitle(c)}</p>}
+                  <div className="flex items-start gap-2">
+                    {onShortlist && <ShortlistButton on={c.shortlisted} onClick={() => onShortlist(c)} />}
+                    <div>
+                      <Link href={`/recruitment/candidates/${c.id}`} className="font-medium text-slate-900 hover:underline">
+                        {c.name}
+                      </Link>
+                      {subtitle(c) && <p className="text-xs text-slate-400">{subtitle(c)}</p>}
+                    </div>
+                  </div>
                 </td>
                 {showVacancy && (
                   <td className="px-4 py-2.5">
@@ -476,7 +499,15 @@ function ListView({
   );
 }
 
-function GridView({ candidates, showVacancy }: { candidates: CandidateRow[]; showVacancy: boolean }) {
+function GridView({
+  candidates,
+  showVacancy,
+  onShortlist,
+}: {
+  candidates: CandidateRow[];
+  showVacancy: boolean;
+  onShortlist?: (candidate: CandidateRow) => void;
+}) {
   if (candidates.length === 0) {
     return (
       <p className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400 shadow-sm">
@@ -494,7 +525,18 @@ function GridView({ candidates, showVacancy }: { candidates: CandidateRow[]; sho
           className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300"
         >
           <div className="flex items-start justify-between gap-2">
-            <p className="font-medium text-slate-900">{c.name}</p>
+            <div className="flex items-start gap-1.5">
+              {onShortlist && (
+                <ShortlistButton
+                  on={c.shortlisted}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onShortlist(c);
+                  }}
+                />
+              )}
+              <p className="font-medium text-slate-900">{c.name}</p>
+            </div>
             <StageBadge stage={c.stage} />
           </div>
           {subtitle(c) && <p className="mt-0.5 text-xs text-slate-500">{subtitle(c)}</p>}
@@ -514,12 +556,14 @@ function KanbanView({
   showVacancy,
   declinedCount,
   onMove,
+  onShortlist,
   onShowDeclined,
 }: {
   candidates: CandidateRow[];
   showVacancy: boolean;
   declinedCount: number;
   onMove: (candidate: CandidateRow, stage: CandidateStage) => void;
+  onShortlist?: (candidate: CandidateRow) => void;
   onShowDeclined: () => void;
 }) {
   const [dragId, setDragId] = useState<string | null>(null);
@@ -572,9 +616,12 @@ function KanbanView({
                     dragId === c.id ? "opacity-40" : ""
                   }`}
                 >
-                  <Link href={`/recruitment/candidates/${c.id}`} className="block text-sm font-medium text-slate-900 hover:underline">
-                    {c.name}
-                  </Link>
+                  <div className="flex items-start gap-1.5">
+                    {onShortlist && <ShortlistButton on={c.shortlisted} size={13} onClick={() => onShortlist(c)} />}
+                    <Link href={`/recruitment/candidates/${c.id}`} className="block text-sm font-medium text-slate-900 hover:underline">
+                      {c.name}
+                    </Link>
+                  </div>
                   {subtitle(c) && <p className="mt-0.5 truncate text-[11px] text-slate-500">{subtitle(c)}</p>}
                   {showVacancy && <p className="mt-0.5 truncate text-[11px] text-slate-400">{c.vacancy.title}</p>}
                   <div className="mt-2 flex items-center justify-between">
@@ -626,5 +673,26 @@ function KanbanView({
         </button>
       </div>
     </div>
+  );
+}
+
+function ShortlistButton({
+  on,
+  onClick,
+  size = 15,
+}: {
+  on: boolean;
+  onClick: (e: React.MouseEvent) => void;
+  size?: number;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={on ? "On the shortlist (click to remove)" : "Add to shortlist"}
+      className={`mt-0.5 shrink-0 transition ${on ? "text-slate-900" : "text-slate-300 hover:text-slate-500"}`}
+    >
+      <Bookmark size={size} fill={on ? "var(--color-gold)" : "none"} />
+    </button>
   );
 }

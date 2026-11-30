@@ -274,6 +274,15 @@ export async function setCandidateRating(candidateId: string, rating: number | n
   refresh();
 }
 
+export async function setCandidateShortlisted(candidateId: string, shortlisted: boolean) {
+  await requireRecruitment();
+  await prisma.candidate.update({
+    where: { id: candidateId },
+    data: { shortlisted, shortlistedAt: shortlisted ? new Date() : null },
+  });
+  refresh();
+}
+
 export async function setCandidateVacancy(candidateId: string, vacancyId: string) {
   await requireRecruitment();
   const vacancy = await prisma.vacancy.findUnique({ where: { id: vacancyId }, select: { id: true } });

@@ -3,11 +3,11 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Pencil, Trash2 } from "lucide-react";
+import { Bookmark, Pencil, Trash2 } from "lucide-react";
 import type { Candidate, Offer } from "@prisma/client";
 import Modal from "@/components/modal";
 import StarRating from "@/components/star-rating";
-import { deleteCandidate, setCandidateRating, setCandidateStage } from "@/lib/actions/recruitment";
+import { deleteCandidate, setCandidateRating, setCandidateShortlisted, setCandidateStage } from "@/lib/actions/recruitment";
 import { CANDIDATE_STAGES, CANDIDATE_STAGE_LABELS, type CandidateStage } from "@/lib/constants";
 import CandidateForm from "../../candidate-form";
 import { OfferStatusBadge, ScoreChip } from "../../parts";
@@ -28,6 +28,7 @@ export default function CandidateHeader({
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [rating, setRating] = useState(candidate.rating);
+  const [shortlisted, setShortlisted] = useState(candidate.shortlisted);
   const [, startTransition] = useTransition();
 
   function changeStage(stage: CandidateStage) {
@@ -45,6 +46,14 @@ export default function CandidateHeader({
     setRating(value);
     startTransition(() => {
       setCandidateRating(candidate.id, value);
+    });
+  }
+
+  function toggleShortlist() {
+    const next = !shortlisted;
+    setShortlisted(next);
+    startTransition(() => {
+      setCandidateShortlisted(candidate.id, next);
     });
   }
 
@@ -73,6 +82,16 @@ export default function CandidateHeader({
           <StarRating value={rating} onChange={changeRating} size={20} />
           <ScoreChip score={score} />
           {offer && <OfferStatusBadge status={offer.status} />}
+          <button
+            type="button"
+            onClick={toggleShortlist}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+              shortlisted ? "border-gold bg-gold/15 text-slate-900" : "border-slate-300 text-slate-600 hover:border-slate-400"
+            }`}
+          >
+            <Bookmark size={13} fill={shortlisted ? "var(--color-gold)" : "none"} />
+            {shortlisted ? "Shortlisted" : "Add to shortlist"}
+          </button>
         </div>
       </div>
 
