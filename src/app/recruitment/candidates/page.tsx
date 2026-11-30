@@ -30,7 +30,7 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
         vacancies={allVacancies}
         storageKey="tendercrm.recruitment.candidates.view"
         cvReading={!!process.env.ANTHROPIC_API_KEY}
-        initialTab={tab === "archived" ? "archived" : tab === "declined" ? "declined" : tab === "shortlist" ? "shortlist" : "active"}
+        initialTab={tab === "archived" ? "archived" : tab === "declined" ? "declined" : tab === "shortlist" ? "shortlist" : tab === "interviewed" ? "interviewed" : "active"}
       />
     </div>
   );

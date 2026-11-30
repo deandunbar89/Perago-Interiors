@@ -16,7 +16,7 @@ import { OfferStatusBadge, RecommendationBadge, ScoreChip, StageBadge } from "./
 import type { CandidateRow } from "./types";
 
 type SortKey = "newest" | "score" | "rating" | "name";
-type Tab = "active" | "shortlist" | "declined" | "archived";
+type Tab = "active" | "interviewed" | "shortlist" | "declined" | "archived";
 
 /** Stages that make up the live pipeline; declined and archived candidates live in their own tabs. */
 const ACTIVE_STAGES = CANDIDATE_STAGES.filter((s) => s !== "REJECTED" && s !== "ARCHIVED");
@@ -105,13 +105,18 @@ export default function CandidateExplorer({
   const declinedCount = useMemo(() => live.filter((c) => c.stage === "REJECTED").length, [live]);
   const archivedCount = useMemo(() => live.filter((c) => c.stage === "ARCHIVED").length, [live]);
   const activeCount = live.length - declinedCount - archivedCount;
+  // Everyone who has had an interview, declined included, so the record shows who was seen.
+  const wasInterviewed = (c: CandidateRow) => c.stage !== "ARCHIVED" && c.interviews.some((i) => new Date(i.scheduledAt).getTime() <= Date.now());
+  const interviewedCount = useMemo(() => live.filter(wasInterviewed).length, [live]);
   const shortlistCount = useMemo(() => live.filter((c) => c.shortlisted && tabOf(c.stage) === "active").length, [live]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = live.filter((c) => {
       // The shortlist is a view of active candidates; they stay in the Active list as well.
-      if (tab === "shortlist" ? !(c.shortlisted && tabOf(c.stage) === "active") : tabOf(c.stage) !== tab) return false;
+      if (tab === "interviewed") {
+        if (!wasInterviewed(c)) return false;
+      } else if (tab === "shortlist" ? !(c.shortlisted && tabOf(c.stage) === "active") : tabOf(c.stage) !== tab) return false;
       if (vacancyFilter && c.vacancyId !== vacancyFilter) return false;
       if (stageFilter.length && !stageFilter.includes(c.stage)) return false;
       if (!q) return true;
@@ -182,6 +187,7 @@ export default function CandidateExplorer({
         {(
           [
             ["active", "Active", activeCount],
+            ["interviewed", "Interviews conducted", interviewedCount],
             ["shortlist", "Shortlist", shortlistCount],
             ["declined", "Declined", declinedCount],
             ["archived", "Archive", archivedCount],
@@ -224,7 +230,7 @@ export default function CandidateExplorer({
               ))}
             </select>
           )}
-          {(tab === "active" || tab === "shortlist") && (
+          {(tab === "active" || tab === "shortlist" || tab === "interviewed") && (
             <MultiSelect
               options={ACTIVE_STAGES.map((st) => ({ value: st, label: CANDIDATE_STAGE_LABELS[st] }))}
               selected={stageFilter}
@@ -245,7 +251,7 @@ export default function CandidateExplorer({
             ))}
           </select>
           <span className="text-xs text-slate-400">
-            {filtered.length} of {declined ? declinedCount : archived ? archivedCount : tab === "shortlist" ? shortlistCount : activeCount}
+            {filtered.length} of {declined ? declinedCount : archived ? archivedCount : tab === "shortlist" ? shortlistCount : tab === "interviewed" ? interviewedCount : activeCount}
           </span>
         </div>
 
@@ -291,7 +297,13 @@ export default function CandidateExplorer({
               onRating={rateCandidate}
               onVacancy={changeVacancy}
               onShortlist={toggleShortlist}
-              emptyText={tab === "shortlist" ? "Nobody on the shortlist yet. Click the bookmark next to a name to add them." : undefined}
+              emptyText={
+                tab === "shortlist"
+                  ? "Nobody on the shortlist yet. Click the bookmark next to a name to add them."
+                  : tab === "interviewed"
+                    ? "No interviews conducted yet."
+                    : undefined
+              }
             />
           )}
           {view === "grid" && <GridView candidates={filtered} showVacancy={!fixedVacancyId} onShortlist={toggleShortlist} />}
