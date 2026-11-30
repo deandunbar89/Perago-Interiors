@@ -40,6 +40,14 @@ function cvHref(c: CandidateRow) {
   return cv ? `/api/recruitment-files/${cv.id}` : null;
 }
 
+/** Grading-card total from the latest scored interview, e.g. 44 of 50. */
+function cardTotal(c: CandidateRow): { total: number; outOf: number } | null {
+  const iv = c.interviews.find((i) => i.scores.length > 0);
+  return iv ? { total: iv.scores.reduce((t, s) => t + s.score, 0), outOf: iv.scores.length * 5 } : null;
+}
+
+type ColKey = "name" | "vacancy" | "stage" | "rating" | "review" | "applied";
+
 function subtitle(c: CandidateRow) {
   return [c.currentRole, c.currentCompany].filter(Boolean).join(" · ");
 }
@@ -302,6 +310,7 @@ export default function CandidateExplorer({
               onRating={rateCandidate}
               onVacancy={changeVacancy}
               onShortlist={toggleShortlist}
+              scoreMode={tab === "interviewed" || tab === "shortlist"}
               emptyText={
                 tab === "shortlist"
                   ? "Nobody on the shortlist yet. Click the bookmark next to a name to add them."
@@ -345,10 +354,13 @@ function ListView({
   onRating,
   onVacancy,
   onShortlist,
+  scoreMode = false,
 }: {
   candidates: CandidateRow[];
   showVacancy: boolean;
   declined?: boolean;
+  /** Show the grading-card total (/50) instead of the star rating. */
+  scoreMode?: boolean;
   onRestore?: (candidate: CandidateRow) => void;
   onArchive?: (candidate: CandidateRow) => void;
   onDelete?: (candidate: CandidateRow) => void;
@@ -359,6 +371,33 @@ function ListView({
   onVacancy?: (candidate: CandidateRow, vacancyId: string) => void;
   onShortlist?: (candidate: CandidateRow) => void;
 }) {
+  const [col, setCol] = useState<{ key: ColKey; dir: 1 | -1 } | null>(null);
+  const rows = useMemo(() => {
+    if (!col) return candidates;
+    const val = (c: CandidateRow): number | string => {
+      switch (col.key) {
+        case "name":
+          return c.name.toLowerCase();
+        case "vacancy":
+          return c.vacancy.title.toLowerCase();
+        case "stage":
+          return CANDIDATE_STAGES.indexOf(c.stage);
+        case "rating":
+          return scoreMode ? (cardTotal(c)?.total ?? -1) : (c.rating ?? 0);
+        case "review":
+          return candidateScore(c.interviews) ?? -1;
+        case "applied":
+          return c.appliedAt.getTime();
+      }
+    };
+    return [...candidates].sort((a, b) => {
+      const x = val(a), y = val(b);
+      return (x < y ? -1 : x > y ? 1 : 0) * col.dir;
+    });
+  }, [candidates, col, scoreMode]);
+
+  const sortTh = (k: ColKey, label: React.ReactNode) => <SortTh k={k} col={col} setCol={setCol}>{label}</SortTh>;
+
   if (candidates.length === 0) {
     return (
       <p className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400 shadow-sm">
@@ -372,19 +411,19 @@ function ListView({
       <table className="w-full min-w-[720px] text-sm">
         <thead>
           <tr className="border-b border-champagne bg-charcoal text-left text-xs font-semibold uppercase tracking-wide text-cream">
-            <th className="px-4 py-2.5">Candidate</th>
-            {showVacancy && <th className="px-4 py-2.5">Vacancy</th>}
-            <th className="px-4 py-2.5">{declined ? "Reason" : "Stage"}</th>
-            <th className="px-4 py-2.5">Rating</th>
+            {sortTh("name", "Candidate")}
+            {showVacancy && sortTh("vacancy", "Vacancy")}
+            {declined ? <th className="px-4 py-2.5">Reason</th> : sortTh("stage", "Stage")}
+            {sortTh("rating", scoreMode ? "Score /50" : "Rating")}
             <th className="px-4 py-2.5">Latest update</th>
-            <th className="px-4 py-2.5">Review</th>
-            <th className="px-4 py-2.5">Applied</th>
+            {sortTh("review", "Review")}
+            {sortTh("applied", "Applied")}
             <th className="px-4 py-2.5">CV</th>
             {declined && <th className="px-4 py-2.5" />}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {candidates.map((c) => {
+          {rows.map((c) => {
             const cv = cvHref(c);
             return (
               <tr key={c.id} className="transition hover:bg-slate-50">
@@ -448,7 +487,21 @@ function ListView({
                   )}
                 </td>
                 <td className="px-4 py-2.5">
-                  <StarRating value={c.rating} size={14} onChange={onRating ? (r) => onRating(c, r) : undefined} />
+                  {scoreMode ? (
+                    (() => {
+                      const t = cardTotal(c);
+                      return t ? (
+                        <span className="whitespace-nowrap text-sm font-semibold text-slate-900">
+                          {t.total}
+                          <span className="font-normal text-slate-400"> / {t.outOf}</span>
+                        </span>
+                      ) : (
+                        <span className="text-xs text-slate-400">Not scored</span>
+                      );
+                    })()
+                  ) : (
+                    <StarRating value={c.rating} size={14} onChange={onRating ? (r) => onRating(c, r) : undefined} />
+                  )}
                 </td>
                 <td className="max-w-[16rem] px-4 py-2.5">
                   {c.noteLog?.[0] ? (
@@ -719,5 +772,34 @@ function ShortlistButton({
     >
       <Bookmark size={size} fill={on ? "var(--color-gold)" : "none"} />
     </button>
+  );
+}
+
+function SortTh({
+  k,
+  col,
+  setCol,
+  children,
+}: {
+  k: ColKey;
+  col: { key: ColKey; dir: 1 | -1 } | null;
+  setCol: (c: { key: ColKey; dir: 1 | -1 }) => void;
+  children: React.ReactNode;
+}) {
+  const active = col?.key === k;
+  return (
+    <th className="px-4 py-2.5">
+      <button
+        type="button"
+        onClick={() =>
+          setCol(active ? { key: k, dir: col!.dir === 1 ? -1 : 1 } : { key: k, dir: k === "name" || k === "vacancy" || k === "stage" ? 1 : -1 })
+        }
+        className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-champagne"
+        title="Sort"
+      >
+        {children}
+        <span className={active ? "text-champagne" : "text-cream/40"}>{active ? (col!.dir === 1 ? "▲" : "▼") : "↕"}</span>
+      </button>
+    </th>
   );
 }
