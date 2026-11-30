@@ -27,6 +27,7 @@ import {
   INTERVIEW_CHECKLIST,
   VACANCY_STATUSES,
   type CandidateStage,
+  type OfferStatus,
   type RecruitmentDocType,
   type VacancyStatus,
 } from "@/lib/constants";
@@ -416,6 +417,90 @@ export async function deleteInterview(interviewId: string) {
 
 // ───────────────────────── Offers ─────────────────────────
 
+/** Stages an offer pulls forward to "Offer"; anyone already further along stays put. */
+const PRE_OFFER_STAGES = ["NEW", "SCREENING", "INTERVIEW_SCHEDULING", "INTERVIEW_BOOKED", "INTERVIEW"];
+
+type OfferCandidate = { name: string; stage: string; vacancy: { title: string } };
+
+/** Shared tail for every offer change: keep the pipeline in step, and tell the team when the
+ * status actually moved. Used by the offer form, the offers list and "add to offers". */
+async function afterOfferChange(
+  candidateId: string,
+  status: OfferStatus,
+  previousStatus: OfferStatus | undefined,
+  candidate: OfferCandidate,
+  userId: string
+) {
+  if (status === "ACCEPTED") {
+    await prisma.candidate.update({ where: { id: candidateId }, data: { stage: "HIRED", rejectionReason: null } });
+  } else if (PRE_OFFER_STAGES.includes(candidate.stage)) {
+    await prisma.candidate.update({ where: { id: candidateId }, data: { stage: "OFFER" } });
+  }
+
+  if (status !== "DRAFT" && previousStatus !== status) {
+    await notifyAll(
+      "RECRUITMENT",
+      {
+        title: `Offer ${OFFER_STATUS_LABELS[status].toLowerCase()} — ${candidate.name}`,
+        body: candidate.vacancy.title,
+        link: `/recruitment/candidates/${candidateId}`,
+      },
+      userId
+    );
+  }
+
+  refresh();
+}
+
+/** Timestamps that follow from a status: nothing sent while it's a draft, and a response date
+ * only once it's been answered. Dates already recorded are kept. */
+function offerDates(status: OfferStatus, existing?: { sentAt: Date | null; respondedAt: Date | null } | null) {
+  const now = new Date();
+  return {
+    sentAt: status === "DRAFT" ? null : (existing?.sentAt ?? now),
+    respondedAt: status === "ACCEPTED" || status === "DECLINED" ? (existing?.respondedAt ?? now) : null,
+  };
+}
+
+/** Puts a candidate on the offers list as a blank draft, ready for the terms and the letter. */
+export async function createDraftOffer(candidateId: string): Promise<{ success?: boolean; error?: string }> {
+  const userId = await requireRecruitment();
+
+  const candidate = await prisma.candidate.findUnique({
+    where: { id: candidateId },
+    select: { name: true, stage: true, vacancy: { select: { title: true } } },
+  });
+  if (!candidate) return { error: "Candidate not found" };
+
+  const existing = await prisma.offer.findUnique({ where: { candidateId }, select: { id: true } });
+  if (existing) return { error: `${candidate.name} is already on the offers list` };
+
+  await prisma.offer.create({ data: { candidateId, status: "DRAFT" } });
+  await afterOfferChange(candidateId, "DRAFT", undefined, candidate, userId);
+  return { success: true };
+}
+
+/** Status change straight from the offers list — salary, start date and notes are left alone. */
+export async function setOfferStatus(
+  candidateId: string,
+  status: OfferStatus
+): Promise<{ success?: boolean; error?: string }> {
+  const userId = await requireRecruitment();
+  if (!OFFER_STATUSES.includes(status)) return { error: "Unknown offer status" };
+
+  const existing = await prisma.offer.findUnique({ where: { candidateId } });
+  if (!existing) return { error: "No offer to update" };
+
+  const offer = await prisma.offer.update({
+    where: { candidateId },
+    data: { status, ...offerDates(status, existing) },
+    include: { candidate: { select: { name: true, stage: true, vacancy: { select: { title: true } } } } },
+  });
+
+  await afterOfferChange(candidateId, status, existing.status, offer.candidate, userId);
+  return { success: true };
+}
+
 export async function saveOffer(
   candidateId: string,
   _prev: unknown,
@@ -428,14 +513,12 @@ export async function saveOffer(
   if (!candidateExists) return { error: "Candidate not found" };
   const existing = await prisma.offer.findUnique({ where: { candidateId } });
 
-  const now = new Date();
   const data = {
     status,
     salary: text(formData, "salary"),
     startDate: dateOrNull(formData.get("startDate")),
     notes: text(formData, "notes"),
-    sentAt: status === "DRAFT" ? null : (existing?.sentAt ?? now),
-    respondedAt: status === "ACCEPTED" || status === "DECLINED" ? (existing?.respondedAt ?? now) : null,
+    ...offerDates(status, existing),
   };
 
   const offer = await prisma.offer.upsert({
@@ -445,26 +528,7 @@ export async function saveOffer(
     include: { candidate: { select: { name: true, stage: true, vacancy: { select: { title: true } } } } },
   });
 
-  // Keep the pipeline in step with the offer.
-  if (status === "ACCEPTED") {
-    await prisma.candidate.update({ where: { id: candidateId }, data: { stage: "HIRED", rejectionReason: null } });
-  } else if (["NEW", "SCREENING", "INTERVIEW_SCHEDULING", "INTERVIEW_BOOKED", "INTERVIEW"].includes(offer.candidate.stage)) {
-    await prisma.candidate.update({ where: { id: candidateId }, data: { stage: "OFFER" } });
-  }
-
-  if (status !== "DRAFT" && existing?.status !== status) {
-    await notifyAll(
-      "RECRUITMENT",
-      {
-        title: `Offer ${OFFER_STATUS_LABELS[status].toLowerCase()} — ${offer.candidate.name}`,
-        body: offer.candidate.vacancy.title,
-        link: `/recruitment/candidates/${candidateId}`,
-      },
-      userId
-    );
-  }
-
-  refresh();
+  await afterOfferChange(candidateId, status, existing?.status, offer.candidate, userId);
   return { success: true };
 }
 

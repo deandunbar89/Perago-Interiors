@@ -14,7 +14,7 @@ export type CandidateRow = Candidate & {
   vacancy: Pick<Vacancy, "id" | "title">;
   interviews: { recommendation: Interview["recommendation"]; scheduledAt: Date; scores: Pick<InterviewScore, "score">[] }[];
   documents: Pick<RecruitmentDocument, "id" | "type">[];
-  offer: Pick<Offer, "status"> | null;
+  offer: Pick<Offer, "status" | "salary" | "startDate" | "sentAt" | "respondedAt"> | null;
   /** The most recent entry from the notes log (or none). */
   noteLog: { type: string; body: string; createdAt: Date }[];
 };
@@ -26,7 +26,7 @@ export const candidateRowInclude = {
     select: { recommendation: true, scheduledAt: true, scores: { select: { score: true } } },
   },
   documents: { select: { id: true, type: true } },
-  offer: { select: { status: true } },
+  offer: { select: { status: true, salary: true, startDate: true, sentAt: true, respondedAt: true } },
   noteLog: { orderBy: { createdAt: "desc" }, take: 1, select: { type: true, body: true, createdAt: true } },
 } as const;
 

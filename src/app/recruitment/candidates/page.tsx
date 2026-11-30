@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import CandidateExplorer from "../candidate-explorer";
+import CandidateExplorer, { type Tab } from "../candidate-explorer";
 import { candidateRowInclude } from "../types";
+
+const TABS: Tab[] = ["active", "interviewed", "shortlist", "offer", "declined", "archived"];
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +32,7 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
         vacancies={allVacancies}
         storageKey="tendercrm.recruitment.candidates.view"
         cvReading={!!process.env.ANTHROPIC_API_KEY}
-        initialTab={tab === "archived" ? "archived" : tab === "declined" ? "declined" : tab === "shortlist" ? "shortlist" : tab === "interviewed" ? "interviewed" : "active"}
+        initialTab={TABS.find((t) => t === tab) ?? "active"}
       />
     </div>
   );

@@ -8,8 +8,23 @@ import Modal from "@/components/modal";
 import MultiSelect from "@/components/multi-select";
 import StarRating from "@/components/star-rating";
 import ViewSwitcher, { type ExplorerView } from "@/components/view-switcher";
-import { deleteCandidate, setCandidateRating, setCandidateShortlisted, setCandidateStage, setCandidateVacancy } from "@/lib/actions/recruitment";
-import { CANDIDATE_STAGES, CANDIDATE_STAGE_LABELS, type CandidateStage } from "@/lib/constants";
+import {
+  createDraftOffer,
+  deleteCandidate,
+  setCandidateRating,
+  setCandidateShortlisted,
+  setCandidateStage,
+  setCandidateVacancy,
+  setOfferStatus,
+} from "@/lib/actions/recruitment";
+import {
+  CANDIDATE_STAGES,
+  CANDIDATE_STAGE_LABELS,
+  OFFER_STATUSES,
+  OFFER_STATUS_LABELS,
+  type CandidateStage,
+  type OfferStatus,
+} from "@/lib/constants";
 import { candidateScore } from "@/lib/recruitment-score";
 import CandidateForm from "./candidate-form";
 import CandidateAvatar, { candidatePhotoUrl } from "./candidate-avatar";
@@ -17,7 +32,7 @@ import { OfferStatusBadge, RecommendationBadge, ScoreChip, StageBadge } from "./
 import type { CandidateRow } from "./types";
 
 type SortKey = "newest" | "score" | "rating" | "name";
-type Tab = "active" | "interviewed" | "shortlist" | "declined" | "archived";
+export type Tab = "active" | "interviewed" | "shortlist" | "offer" | "declined" | "archived";
 
 /** Stages that make up the live pipeline; declined and archived candidates live in their own tabs. */
 const ACTIVE_STAGES = CANDIDATE_STAGES.filter((s) => s !== "REJECTED" && s !== "ARCHIVED");
@@ -38,6 +53,11 @@ const NOTE_TYPE_LABELS: Record<string, string> = { CALL: "Call", INTERVIEW: "Int
 function cvHref(c: CandidateRow) {
   const cv = c.documents.find((d) => d.type === "CV");
   return cv ? `/api/recruitment-files/${cv.id}` : null;
+}
+
+function offerLetterHref(c: CandidateRow) {
+  const letter = c.documents.find((d) => d.type === "OFFER_LETTER");
+  return letter ? `/api/recruitment-files/${letter.id}` : null;
 }
 
 /** Grading-card total from the latest scored interview, e.g. 44 of 50. */
@@ -81,6 +101,8 @@ export default function CandidateExplorer({
   const [ratingOverrides, setRatingOverrides] = useState<Record<string, number | null>>({});
   const [vacancyOverrides, setVacancyOverrides] = useState<Record<string, string>>({});
   const [shortlistOverrides, setShortlistOverrides] = useState<Record<string, boolean>>({});
+  const [offerStatusOverrides, setOfferStatusOverrides] = useState<Record<string, OfferStatus>>({});
+  const [addOfferOpen, setAddOfferOpen] = useState(false);
   const [, startTransition] = useTransition();
 
   useEffect(() => {
@@ -101,12 +123,13 @@ export default function CandidateExplorer({
         if (stageOverrides[c.id]) row = { ...row, stage: stageOverrides[c.id] };
         if (c.id in ratingOverrides) row = { ...row, rating: ratingOverrides[c.id] };
         if (c.id in shortlistOverrides) row = { ...row, shortlisted: shortlistOverrides[c.id] };
+        if (row.offer && c.id in offerStatusOverrides) row = { ...row, offer: { ...row.offer, status: offerStatusOverrides[c.id] } };
         const vId = vacancyOverrides[c.id];
         const v = vId ? vacancies.find((x) => x.id === vId) : undefined;
         if (v) row = { ...row, vacancyId: v.id, vacancy: v };
         return row;
       }),
-    [candidates, stageOverrides, ratingOverrides, shortlistOverrides, vacancyOverrides, vacancies]
+    [candidates, stageOverrides, ratingOverrides, shortlistOverrides, offerStatusOverrides, vacancyOverrides, vacancies]
   );
 
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
@@ -118,6 +141,10 @@ export default function CandidateExplorer({
   const wasInterviewed = (c: CandidateRow) => c.stage === "INTERVIEW";
   const interviewedCount = useMemo(() => live.filter(wasInterviewed).length, [live]);
   const shortlistCount = useMemo(() => live.filter((c) => c.shortlisted && tabOf(c.stage) === "active").length, [live]);
+  // The offers list tracks every candidate who has an offer on file, whatever stage they're at —
+  // an accepted offer moves them to Hired and a declined one may take them out of the pipeline,
+  // but the letter still needs to be on record.
+  const offerCount = useMemo(() => live.filter((c) => c.offer).length, [live]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -125,6 +152,8 @@ export default function CandidateExplorer({
       // The shortlist is a view of active candidates; they stay in the Active list as well.
       if (tab === "interviewed") {
         if (!wasInterviewed(c)) return false;
+      } else if (tab === "offer") {
+        if (!c.offer) return false;
       } else if (tab === "shortlist" ? !(c.shortlisted && tabOf(c.stage) === "active") : tabOf(c.stage) !== tab) return false;
       if (vacancyFilter && c.vacancyId !== vacancyFilter) return false;
       if (stageFilter.length && !stageFilter.includes(c.stage)) return false;
@@ -171,6 +200,23 @@ export default function CandidateExplorer({
     });
   }
 
+  function changeOfferStatus(candidate: CandidateRow, status: OfferStatus) {
+    if (candidate.offer?.status === status) return;
+    setOfferStatusOverrides((prev) => ({ ...prev, [candidate.id]: status }));
+    // Accepting an offer hires the candidate, so keep the row's stage in step straight away too.
+    if (status === "ACCEPTED") setStageOverrides((prev) => ({ ...prev, [candidate.id]: "HIRED" }));
+    startTransition(() => {
+      setOfferStatus(candidate.id, status);
+    });
+  }
+
+  function addToOffers(candidateId: string) {
+    setAddOfferOpen(false);
+    startTransition(() => {
+      createDraftOffer(candidateId);
+    });
+  }
+
   function changeVacancy(candidate: CandidateRow, vacancyId: string) {
     if (candidate.vacancyId === vacancyId) return;
     setVacancyOverrides((prev) => ({ ...prev, [candidate.id]: vacancyId }));
@@ -198,6 +244,7 @@ export default function CandidateExplorer({
             ["active", "Active", activeCount],
             ["interviewed", "Interview review", interviewedCount],
             ["shortlist", "Shortlist", shortlistCount],
+            ["offer", "Offers", offerCount],
             ["declined", "Declined", declinedCount],
             ["archived", "Archive", archivedCount],
           ] as const
@@ -264,18 +311,30 @@ export default function CandidateExplorer({
             ))}
           </select>
           <span className="text-xs text-slate-400">
-            {filtered.length} of {declined ? declinedCount : archived ? archivedCount : tab === "shortlist" ? shortlistCount : tab === "interviewed" ? interviewedCount : activeCount}
+            {filtered.length} of{" "}
+            {declined
+              ? declinedCount
+              : archived
+                ? archivedCount
+                : tab === "offer"
+                  ? offerCount
+                  : tab === "shortlist"
+                    ? shortlistCount
+                    : tab === "interviewed"
+                      ? interviewedCount
+                      : activeCount}
           </span>
         </div>
 
         <div className="flex items-center gap-2">
-          <ViewSwitcher view={view} onChange={setView} views={["list", "grid", "kanban"]} />
+          {/* The offers list is a table of its own, so the view switcher doesn't apply there. */}
+          {tab !== "offer" && <ViewSwitcher view={view} onChange={setView} views={["list", "grid", "kanban"]} />}
           <button
-            onClick={() => setModalOpen(true)}
+            onClick={() => (tab === "offer" ? setAddOfferOpen(true) : setModalOpen(true))}
             className="flex items-center gap-1.5 rounded-lg bg-charcoal px-3 py-1.5 text-sm font-medium text-white transition hover:bg-gold hover:text-charcoal"
           >
             <Plus size={15} />
-            Add candidate
+            {tab === "offer" ? "Add to offers" : "Add candidate"}
           </button>
         </div>
       </div>
@@ -288,6 +347,13 @@ export default function CandidateExplorer({
           onRestore={(c) => moveCandidate(c, "NEW")}
           onArchive={(c) => moveCandidate(c, "ARCHIVED")}
           onDelete={removeCandidate}
+        />
+      ) : tab === "offer" ? (
+        <OfferView
+          candidates={filtered}
+          showVacancy={!fixedVacancyId}
+          onStatus={changeOfferStatus}
+          onAdd={() => setAddOfferOpen(true)}
         />
       ) : archived ? (
         <ListView
@@ -337,6 +403,182 @@ export default function CandidateExplorer({
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Add candidate" size="lg">
         <CandidateForm vacancies={vacancies} fixedVacancyId={fixedVacancyId} cvReading={cvReading} onDone={() => setModalOpen(false)} />
       </Modal>
+
+      <Modal open={addOfferOpen} onClose={() => setAddOfferOpen(false)} title="Add to offers">
+        <AddToOffersPicker candidates={live.filter((c) => !c.offer)} showVacancy={!fixedVacancyId} onPick={addToOffers} />
+      </Modal>
+    </div>
+  );
+}
+
+/** Pick someone who hasn't got an offer yet; choosing them opens a draft offer on the list. */
+function AddToOffersPicker({
+  candidates,
+  showVacancy,
+  onPick,
+}: {
+  candidates: CandidateRow[];
+  showVacancy: boolean;
+  onPick: (candidateId: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+
+  const matches = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = candidates.filter(
+      (c) => !q || [c.name, c.currentRole, c.currentCompany, c.vacancy.title].filter(Boolean).some((v) => v!.toLowerCase().includes(q))
+    );
+    return [...list].sort((a, b) => a.name.localeCompare(b.name));
+  }, [candidates, search]);
+
+  return (
+    <div className="space-y-3">
+      <div className="relative">
+        <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          autoFocus
+          placeholder="Search candidates…"
+          className="w-full rounded-lg border border-slate-300 py-2 pl-8 pr-3 text-sm outline-none focus:border-gold focus:ring-1 focus:ring-gold"
+        />
+      </div>
+
+      {matches.length === 0 ? (
+        <p className="py-6 text-center text-sm text-slate-400">
+          {candidates.length === 0 ? "Everyone already has an offer." : "Nobody matches that search."}
+        </p>
+      ) : (
+        <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
+          {matches.map((c) => (
+            <li key={c.id}>
+              <button
+                onClick={() => onPick(c.id)}
+                className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition hover:bg-slate-50"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium text-slate-900">{c.name}</span>
+                  {subtitle(c) && <span className="block truncate text-xs text-slate-400">{subtitle(c)}</span>}
+                  {showVacancy && <span className="block truncate text-xs text-slate-400">{c.vacancy.title}</span>}
+                </span>
+                <StageBadge stage={c.stage} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-[11px] text-slate-400">
+        They go on the list as a draft offer. Open their page to add the salary, start date and the letter itself.
+      </p>
+    </div>
+  );
+}
+
+/** The offers list: one row per candidate with an offer on file, so the letters can be tracked. */
+function OfferView({
+  candidates,
+  showVacancy,
+  onStatus,
+  onAdd,
+}: {
+  candidates: CandidateRow[];
+  showVacancy: boolean;
+  onStatus: (candidate: CandidateRow, status: OfferStatus) => void;
+  onAdd: () => void;
+}) {
+  if (candidates.length === 0) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-10 text-center shadow-sm">
+        <p className="text-sm text-slate-400">No offers yet.</p>
+        <button onClick={onAdd} className="mt-2 text-sm font-medium text-slate-600 underline hover:text-slate-900">
+          Add a candidate to the offers list
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+      <table className="w-full min-w-[880px] text-sm">
+        <thead>
+          <tr className="border-b border-champagne bg-charcoal text-left text-xs font-semibold uppercase tracking-wide text-cream">
+            <th className="px-4 py-2.5">Candidate</th>
+            {showVacancy && <th className="px-4 py-2.5">Vacancy</th>}
+            <th className="px-4 py-2.5">Offer status</th>
+            <th className="px-4 py-2.5">Salary</th>
+            <th className="px-4 py-2.5">Start date</th>
+            <th className="px-4 py-2.5">Sent</th>
+            <th className="px-4 py-2.5">Offer letter</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {candidates.map((c) => {
+            const letter = offerLetterHref(c);
+            return (
+              <tr key={c.id} className="transition hover:bg-slate-50">
+                <td className="px-4 py-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <CandidateAvatar name={c.name} photoUrl={candidatePhotoUrl(c)} size={32} />
+                    <div className="min-w-0">
+                      <Link href={`/recruitment/candidates/${c.id}`} className="font-medium text-slate-900 hover:underline">
+                        {c.name}
+                      </Link>
+                      {subtitle(c) && <p className="truncate text-xs text-slate-400">{subtitle(c)}</p>}
+                    </div>
+                  </div>
+                </td>
+                {showVacancy && (
+                  <td className="px-4 py-2.5">
+                    <Link href={`/recruitment/vacancies/${c.vacancy.id}`} className="text-slate-600 hover:underline">
+                      {c.vacancy.title}
+                    </Link>
+                  </td>
+                )}
+                <td className="px-4 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={c.offer?.status ?? "DRAFT"}
+                      onChange={(e) => onStatus(c, e.target.value as OfferStatus)}
+                      className="rounded-md border border-slate-300 px-2 py-1 text-xs outline-none focus:border-gold focus:ring-1 focus:ring-gold"
+                    >
+                      {OFFER_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {OFFER_STATUS_LABELS[s]}
+                        </option>
+                      ))}
+                    </select>
+                    <StageBadge stage={c.stage} />
+                  </div>
+                </td>
+                <td className="px-4 py-2.5 text-slate-600">{c.offer?.salary || <span className="text-slate-300">—</span>}</td>
+                <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">
+                  {c.offer?.startDate ? format(c.offer.startDate, "d MMM yyyy") : <span className="text-slate-300">—</span>}
+                </td>
+                <td className="whitespace-nowrap px-4 py-2.5 text-slate-500">
+                  {c.offer?.sentAt ? format(c.offer.sentAt, "d MMM yyyy") : <span className="text-slate-300">Not sent</span>}
+                </td>
+                <td className="px-4 py-2.5">
+                  {letter ? (
+                    <a
+                      href={letter}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:underline"
+                    >
+                      <FileText size={14} />
+                      Open
+                    </a>
+                  ) : (
+                    <Link href={`/recruitment/candidates/${c.id}`} className="text-xs text-slate-400 underline hover:text-slate-700">
+                      Upload
+                    </Link>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
