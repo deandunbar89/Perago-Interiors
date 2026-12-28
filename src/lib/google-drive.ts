@@ -227,7 +227,7 @@ export async function moveRestrictedDriveFiles(sectionNames: string[]) {
       // Walk up: section -> category -> project -> "CRM Projects"/"PM Projects" -> root.
       const chain: { id: string; name: string }[] = [];
       let parentId = folder.parents?.[0];
-      while (parentId && chain.length < 5) {
+      while (parentId && chain.length < 4) {
         const meta = await nameOf(parentId);
         chain.push({ id: meta.id!, name: meta.name! });
         parentId = meta.parents?.[0];
