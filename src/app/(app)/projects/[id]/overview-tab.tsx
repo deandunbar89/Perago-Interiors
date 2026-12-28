@@ -33,7 +33,7 @@ function tenderKeyDocs(project: ProjectDetail): { slots: KeyDocSlot[]; pinned: K
     href: `/api/files/${d.id}`,
     date: d.createdAt,
   });
-  const newest = <T extends { createdAt: Date }>(docs: T[]) =>
+  const newest = <T extends { id: string; originalName: string; createdAt: Date }>(docs: T[]) =>
     [...docs].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null;
   const section = (name: string) =>
     project.commercialSections.find((s) => s.name.trim().toLowerCase() === name.toLowerCase()) ?? null;
