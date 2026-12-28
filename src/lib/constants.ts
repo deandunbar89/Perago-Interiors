@@ -121,10 +121,20 @@ export const PM_DOC_CATEGORY_LABELS: Record<PmDocCategory, string> = {
 export const UPLOAD_MODES = ["SINGLE", "MULTIPLE"] as const;
 export type UploadMode = (typeof UPLOAD_MODES)[number];
 
+/** Upload sections that hold prices. Their files are hidden everywhere in the app from anyone
+ * without "Can see pricing" (admins always can). Matched by section name, any case. */
+export const RESTRICTED_SECTION_NAMES = ["Priced BOQ", "Cost Comparison"];
+export function isRestrictedSection(name: string | null | undefined) {
+  if (!name) return false;
+  const n = name.trim().toLowerCase();
+  return RESTRICTED_SECTION_NAMES.some((r) => r.toLowerCase() === n);
+}
+
 /** Upload sections every CRM project gets on its Commercial tab (more can be added per project). */
 export const DEFAULT_CRM_COMMERCIAL_SECTIONS: { name: string; mode: UploadMode }[] = [
   { name: "Quotation", mode: "MULTIPLE" },
   { name: "BOQ", mode: "MULTIPLE" },
+  { name: "Priced BOQ", mode: "MULTIPLE" },
   { name: "Cost Comparison", mode: "MULTIPLE" },
   { name: "Supplier Quotations", mode: "MULTIPLE" },
   { name: "Pricing & Estimates", mode: "MULTIPLE" },
@@ -155,6 +165,8 @@ export const DEFAULT_PM_SUBSECTIONS: {
   { category: "COMMERCIAL", name: "Invoices", mode: "MULTIPLE" },
   { category: "COMMERCIAL", name: "Payment Certificates", mode: "MULTIPLE" },
   { category: "COMMERCIAL", name: "Cost Reports", mode: "SINGLE" },
+  { category: "COMMERCIAL", name: "BOQ", mode: "MULTIPLE" },
+  { category: "COMMERCIAL", name: "Priced BOQ", mode: "MULTIPLE" },
 
   { category: "SITE_WORKS", name: "Daily Site Diary", mode: "MULTIPLE" },
   { category: "SITE_WORKS", name: "Site Photos", mode: "MULTIPLE" },

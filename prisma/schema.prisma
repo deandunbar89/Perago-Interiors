@@ -245,6 +245,8 @@ model User {
   /// Which top-level sections a MEMBER can open (CRM, PM, TASKS, SNAGS, VENDORS, AI).
   /// Ignored for ADMIN users, who always have full access.
   allowedSections String[] @default([])
+  /// Can open priced documents (Priced BOQ, Cost Comparison). Ignored for ADMIN users, who always can.
+  canSeePricing Boolean @default(false)
   /// Notification categories this user has turned off for themselves (NotificationType values).
   mutedNotificationTypes String[] @default([])
   createdAt    DateTime @default(now())
@@ -401,6 +403,8 @@ model Document {
   quoteStatus  QuoteStatus?
   issuedAt     DateTime?
   issuedValue  Float?
+  /// Starred to show in the project's Key Docs card.
+  pinned       Boolean     @default(false)
 }
 
 /// A named upload section on a CRM project's Commercial tab (Quotation, BOQ, Cost Comparison…).
@@ -604,6 +608,8 @@ model PmDocument {
   quoteStatus       QuoteStatus?
   issuedAt          DateTime?
   issuedValue       Float?
+  /// Starred to show in the project's Key Docs card.
+  pinned            Boolean          @default(false)
 
   snagOpenFor   Snag? @relation("SnagOpenPhoto")
   snagClosedFor Snag? @relation("SnagClosedPhoto")

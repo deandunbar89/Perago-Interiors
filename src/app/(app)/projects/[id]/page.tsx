@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getTaskViewer, taskVisibility } from "@/lib/task-access";
+import { canSeePricing } from "@/lib/pricing-access";
+import { isRestrictedSection } from "@/lib/constants";
 import ProjectHeader from "./project-header";
 import ProjectTabs from "./tabs";
 
@@ -31,6 +33,10 @@ export default async function ProjectPage({
   });
 
   if (!project) notFound();
+
+  // Priced sections (Priced BOQ, Cost Comparison) are hidden from anyone without "Can see pricing".
+  const pricing = await canSeePricing();
+  if (!pricing) project.commercialSections = project.commercialSections.filter((s) => !isRestrictedSection(s.name));
 
   const clients = await prisma.client.findMany({ orderBy: { name: "asc" } });
 

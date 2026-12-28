@@ -6,6 +6,7 @@ import { format } from "date-fns";
 import { DOC_CATEGORIES, DOC_CATEGORY_LABELS, type DocCategory } from "@/lib/constants";
 import { uploadDocument, deleteDocument } from "@/lib/actions/documents";
 import type { ProjectDetail } from "./types";
+import PinButton from "@/components/pin-button";
 
 function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -194,6 +195,7 @@ export default function DocumentsTab({ project }: { project: ProjectDetail }) {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
+                    <PinButton kind="crm" parentId={project.id} documentId={doc.id} pinned={doc.pinned} size={16} />
                     <a
                       href={`/api/files/${doc.id}`}
                       target="_blank"

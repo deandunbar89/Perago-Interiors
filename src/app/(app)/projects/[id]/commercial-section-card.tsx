@@ -7,6 +7,7 @@ import type { CrmCommercialSection, Document, User } from "@prisma/client";
 import { uploadCommercialDocument, deleteCommercialSection } from "@/lib/actions/crm-commercial";
 import { deleteDocument } from "@/lib/actions/documents";
 import { QuoteBadge, QuoteIssueButton } from "@/components/quote-status";
+import PinButton from "@/components/pin-button";
 
 function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -196,6 +197,7 @@ export default function CommercialSectionCard({
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
+                  <PinButton kind="crm" parentId={projectId} documentId={doc.id} pinned={doc.pinned} />
                   <QuoteIssueButton kind="crm" parentId={projectId} doc={doc} />
                   <a
                     href={`/api/files/${doc.id}`}

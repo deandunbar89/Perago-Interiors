@@ -6,6 +6,8 @@ import PmProjectForm from "../../pm-project-form";
 import TasksSummary from "./tasks-summary";
 import NotesSummary from "./notes-summary";
 import type { PmProjectDetail } from "./types";
+import KeyDocsCard, { type KeyDoc, type KeyDocSlot } from "@/components/key-docs-card";
+import { isRestrictedSection } from "@/lib/constants";
 
 function DateRow({ label, date }: { label: string; date: Date | null }) {
   return (
@@ -14,6 +16,42 @@ function DateRow({ label, date }: { label: string; date: Date | null }) {
       <span className="font-medium text-slate-800">{date ? format(date, "MMM d, yyyy") : "—"}</span>
     </div>
   );
+}
+
+
+/** PM Key Docs: newest file in each agreed slot, plus starred files. The Priced BOQ slot only
+ * appears when the viewer can see pricing (the page strips that section otherwise). */
+function pmKeyDocs(project: PmProjectDetail): { slots: KeyDocSlot[]; pinned: KeyDoc[] } {
+  const toKey = (d: { id: string; originalName: string; createdAt: Date }): KeyDoc => ({
+    id: d.id,
+    name: d.originalName,
+    href: `/api/pm-files/${d.id}`,
+    date: d.createdAt,
+  });
+  const slot = (label: string, category: string, name: string, restricted = false): KeyDocSlot | null => {
+    const sub = project.docSubsections.find(
+      (s) => s.category === category && s.name.trim().toLowerCase() === name.toLowerCase()
+    );
+    if (!sub) return restricted ? null : { label, doc: null };
+    const d = project.pmDocuments
+      .filter((doc) => doc.subsectionId === sub.id)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+    return { label, doc: d ? toKey(d) : null, restricted: isRestrictedSection(sub.name) };
+  };
+  const slots = [
+    slot("Meeting Minutes", "OPERATIONS", "Meeting Minutes"),
+    slot("Programme", "OPERATIONS", "Program / Master Schedule"),
+    slot("Procurement Schedule", "PROCUREMENT", "Procurement Schedule"),
+    slot("BOQ (unpriced)", "COMMERCIAL", "BOQ"),
+    slot("Priced BOQ", "COMMERCIAL", "Priced BOQ", true),
+    slot("Latest Drawings", "DESIGN", "Drawings"),
+    slot("Weekly Report", "OPERATIONS", "Weekly Report"),
+  ].filter((s): s is KeyDocSlot => s !== null);
+  const pinned = project.pmDocuments
+    .filter((d) => d.pinned)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .map(toKey);
+  return { slots, pinned };
 }
 
 const SCHEDULE_STATUS_COLORS: Record<string, { bg: string; text: string }> = {
@@ -69,6 +107,7 @@ export default function DashboardTab({ project, clients }: { project: PmProjectD
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          <KeyDocsCard {...pmKeyDocs(project)} />
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <h3 className="mb-2 text-sm font-semibold text-slate-900">Description</h3>
             <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-600">

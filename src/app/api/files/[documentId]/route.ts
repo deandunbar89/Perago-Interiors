@@ -3,6 +3,8 @@ import { readFile } from "fs/promises";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { uploadedFilePath } from "@/lib/storage";
+import { isRestrictedSection } from "@/lib/constants";
+import { canSeePricing } from "@/lib/pricing-access";
 
 export async function GET(
   _req: Request,
@@ -14,9 +16,15 @@ export async function GET(
   }
 
   const { documentId } = await params;
-  const doc = await prisma.document.findUnique({ where: { id: documentId } });
+  const doc = await prisma.document.findUnique({
+    where: { id: documentId },
+    include: { commercialSection: { select: { name: true } } },
+  });
   if (!doc) {
     return new NextResponse("Not found", { status: 404 });
+  }
+  if (isRestrictedSection(doc.commercialSection?.name) && !(await canSeePricing())) {
+    return new NextResponse("This document is restricted to users who can see pricing", { status: 403 });
   }
 
   try {

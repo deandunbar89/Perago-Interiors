@@ -25,3 +25,12 @@ export async function setUserSectionAccess(userId: string, section: AppSection, 
   await prisma.user.update({ where: { id: userId }, data: { allowedSections: Array.from(current) } });
   revalidatePath("/settings");
 }
+
+/** Switches "Can see pricing" (Priced BOQ, Cost Comparison) for a member. Admins always can. */
+export async function setUserPricingAccess(userId: string, allowed: boolean) {
+  await requireAdmin();
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (!user || user.role === "ADMIN") return;
+  await prisma.user.update({ where: { id: userId }, data: { canSeePricing: allowed } });
+  revalidatePath("/settings");
+}

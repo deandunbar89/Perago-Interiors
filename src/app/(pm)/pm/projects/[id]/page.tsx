@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getTaskViewer, taskVisibility } from "@/lib/task-access";
+import { canSeePricing } from "@/lib/pricing-access";
+import { isRestrictedSection } from "@/lib/constants";
 import PmProjectHeader from "./pm-project-header";
 import Tabs from "./tabs";
 
@@ -50,6 +52,13 @@ export default async function PmProjectPage({
   ]);
 
   if (!project) notFound();
+
+  // Priced sections (Priced BOQ, Cost Comparison) are hidden from anyone without "Can see pricing".
+  if (!(await canSeePricing())) {
+    const hidden = new Set(project.docSubsections.filter((s) => isRestrictedSection(s.name)).map((s) => s.id));
+    project.docSubsections = project.docSubsections.filter((s) => !hidden.has(s.id));
+    project.pmDocuments = project.pmDocuments.filter((d) => !d.subsectionId || !hidden.has(d.subsectionId));
+  }
 
   return (
     <div className="p-8">

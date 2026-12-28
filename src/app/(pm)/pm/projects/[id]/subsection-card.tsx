@@ -7,6 +7,7 @@ import type { PmDocSubsection, PmDocument, User } from "@prisma/client";
 import { uploadPmDocument, deletePmDocument } from "@/lib/actions/pm-documents";
 import { deleteSubsection } from "@/lib/actions/pm-subsections";
 import { QuoteBadge, QuoteIssueButton } from "@/components/quote-status";
+import PinButton from "@/components/pin-button";
 
 function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -212,6 +213,7 @@ export default function SubsectionCard({
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
+                  <PinButton kind="pm" parentId={pmProjectId} documentId={doc.id} pinned={doc.pinned} />
                   {(subsection.category === "COMMERCIAL" || subsection.alsoInCategory === "COMMERCIAL") && (
                     <QuoteIssueButton kind="pm" parentId={pmProjectId} doc={doc} />
                   )}

@@ -8,6 +8,8 @@ import {
   type Temperature,
 } from "@/lib/constants";
 import TasksSummary from "./tasks-summary";
+import KeyDocsCard, { type KeyDoc, type KeyDocSlot } from "@/components/key-docs-card";
+import { isRestrictedSection } from "@/lib/constants";
 import type { ProjectDetail } from "./types";
 
 function DateRow({ label, date }: { label: string; date: Date | null }) {
@@ -19,6 +21,49 @@ function DateRow({ label, date }: { label: string; date: Date | null }) {
       </span>
     </div>
   );
+}
+
+
+/** Tender Key Docs: newest file in each agreed slot, plus starred files. Priced slots only
+ * appear when the viewer can see pricing (the page strips those sections otherwise). */
+function tenderKeyDocs(project: ProjectDetail): { slots: KeyDocSlot[]; pinned: KeyDoc[] } {
+  const toKey = (d: { id: string; originalName: string; createdAt: Date }): KeyDoc => ({
+    id: d.id,
+    name: d.originalName,
+    href: `/api/files/${d.id}`,
+    date: d.createdAt,
+  });
+  const newest = <T extends { createdAt: Date }>(docs: T[]) =>
+    [...docs].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null;
+  const section = (name: string) =>
+    project.commercialSections.find((s) => s.name.trim().toLowerCase() === name.toLowerCase()) ?? null;
+  const sectionSlot = (label: string, name: string, restricted = false): KeyDocSlot | null => {
+    const s = section(name);
+    if (!s) return restricted ? null : { label, doc: null };
+    const d = newest(s.documents);
+    return { label, doc: d ? toKey(d) : null, restricted: isRestrictedSection(s.name) };
+  };
+  const commercialDocs = project.commercialSections.flatMap((s) => s.documents);
+  const issued = commercialDocs.find((d) => d.quoteStatus === "ISSUED") ?? null;
+  const log = newest(project.documents.filter((d) => d.category === "DECISIONS_LOG"));
+  const drawing = newest(project.documents.filter((d) => d.category === "DRAWING"));
+  const rfi = newest([...project.documents, ...commercialDocs].filter((d) => /\bRFI\b/i.test(d.originalName)));
+
+  const slots = [
+    { label: "Decisions Log", doc: log ? toKey(log) : null },
+    { label: "Latest Drawings", doc: drawing ? toKey(drawing) : null },
+    sectionSlot("BOQ (unpriced)", "BOQ"),
+    sectionSlot("Priced BOQ", "Priced BOQ", true),
+    { label: "Issued Quote", doc: issued ? toKey(issued) : null },
+    { label: "Latest RFI", doc: rfi ? toKey(rfi) : null },
+    sectionSlot("Cost Comparison", "Cost Comparison", true),
+  ].filter((s): s is KeyDocSlot => s !== null);
+
+  const pinned = [...project.documents, ...commercialDocs]
+    .filter((d) => d.pinned)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .map(toKey);
+  return { slots, pinned };
 }
 
 const ACTIVITY_LABEL: Record<string, string> = {
@@ -34,6 +79,7 @@ export default function OverviewTab({ project }: { project: ProjectDetail }) {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="space-y-6 lg:col-span-2">
+        <KeyDocsCard {...tenderKeyDocs(project)} />
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <h3 className="mb-2 text-sm font-semibold text-slate-900">Description</h3>
           <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-600">
