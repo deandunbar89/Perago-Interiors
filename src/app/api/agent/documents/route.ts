@@ -89,7 +89,7 @@ export async function GET(req: Request) {
  *   file      the file
  *   target    "pm:<id>" or "crm:<id>"
  *   category  PM: DESIGN | COMMERCIAL | OPERATIONS | PROCUREMENT | SITE_WORKS
- *             CRM: COMMERCIAL (with section) or a Documents tab category (DRAWING, TENDER_DOC, CONTRACT, CORRESPONDENCE, OTHER)
+ *             CRM: COMMERCIAL (with section) or a Documents tab category (DECISIONS_LOG, DRAWING, TENDER_DOC, CONTRACT, CORRESPONDENCE, OTHER)
  *   section   section name (required for PM and for CRM Commercial), e.g. "Quotation"
  *   replace   "true" to replace the file in a single-file section; without it such a section is never overwritten
  *   issued    "true" to mark this file as the quote issued to the client (earlier issued quote → superseded)

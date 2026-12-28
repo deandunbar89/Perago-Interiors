@@ -31,6 +31,7 @@ export const STAGE_COLORS: Record<Stage, { bg: string; text: string; dot: string
 };
 
 export const DOC_CATEGORIES = [
+  "DECISIONS_LOG",
   "DRAWING",
   "TENDER_DOC",
   "CONTRACT",
@@ -41,6 +42,7 @@ export const DOC_CATEGORIES = [
 export type DocCategory = (typeof DOC_CATEGORIES)[number];
 
 export const DOC_CATEGORY_LABELS: Record<DocCategory, string> = {
+  DECISIONS_LOG: "Decisions Log",
   DRAWING: "Drawing",
   TENDER_DOC: "Tender Document",
   CONTRACT: "Contract",
@@ -160,6 +162,7 @@ export const DEFAULT_PM_SUBSECTIONS: {
   { category: "SITE_WORKS", name: "Method Statements / RAMS", mode: "MULTIPLE" },
   { category: "SITE_WORKS", name: "Site Instructions", mode: "MULTIPLE" },
 
+  { category: "OPERATIONS", name: "Decisions Log", mode: "MULTIPLE" },
   { category: "OPERATIONS", name: "Program / Master Schedule", mode: "SINGLE" },
   { category: "OPERATIONS", name: "7-Day Look Ahead", mode: "SINGLE" },
   { category: "OPERATIONS", name: "Weekly Report", mode: "MULTIPLE" },

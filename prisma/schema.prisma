@@ -23,6 +23,7 @@ enum Stage {
 }
 
 enum DocCategory {
+  DECISIONS_LOG
   DRAWING
   TENDER_DOC
   CONTRACT
