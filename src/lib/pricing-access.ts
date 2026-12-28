@@ -11,3 +11,13 @@ export async function canSeePricing(): Promise<boolean> {
   const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { canSeePricing: true } });
   return user?.canSeePricing ?? false;
 }
+
+/** Emails that should have the restricted pricing Drive folder: admins and members with
+ * "Can see pricing" switched on (placeholder example.com accounts are left out). */
+export async function pricingEmails(): Promise<string[]> {
+  const users = await prisma.user.findMany({
+    where: { OR: [{ role: "ADMIN" }, { canSeePricing: true }] },
+    select: { email: true },
+  });
+  return users.map((u) => u.email.toLowerCase()).filter((e) => e.includes("@") && !e.endsWith("@example.com"));
+}
